@@ -770,7 +770,7 @@ npm run client    # 另一个终端：把四个 RPC 跑一遍
 | `POST /run` | body 是 `RunInput`（string / messages / `{prompt\|text\|messages}`）；带 `Accept: text/event-stream` 则走 SSE | 200 `{ runId, status, stopReason, finalText, typed?, trace, error? }` —— **`status=failed` 也照返 200**（`rethrow:false` 语义：硬失败以 `error` 字段表达，不用 HTTP 错误码） |
 | `POST /tasks` | `{ input, idempotencyKey?, options? }` —— `input` 同 `RunInput`；`options` 只接受**白名单**：`traceContext` / `maxCostUsd` / `maxTotalTokens`（多一个键 → 400，含 `blackboard` / `tools` / `model`）。**身份与租户不走 body** —— 由宿主的 `resolveRunOptions` 按请求注入 | 202 `TaskRecord`（`status: 'queued'`）；同 `idempotencyKey` 未失败则去重（**同步 store** 当场返回既有记录；**异步 store** 的同进程在飞提交直接命中认领表，已有成功结果则在首次落库前查出并采纳、不再执行）。实现 `claimSubmission` 的 store（如 `PgTaskStore`）还以同一确定性 taskId 原子仲裁跨进程首提；其他 store 保持 at-least-once —— 见 §7「同键去重的能力边界」 |
 | `GET /tasks/:id` | — | 200 `TaskRecord`；不存在 → 404。**停机中仍可轮询**（否则拿不到在飞任务的结果） |
-| `GET /tasks/:id/stream` | — | **任务进度流（SSE）**：先在 `id:` 里给流序号，逐帧下发 `trace.event`（body 即 `TraceRecordEvent`），终态发 `task.end` 并关闭。断线重连带 `Last-Event-ID`（或 `?from=<序号>`）即可续订 —— 只补该序号之后的事件。缓冲超限先发一帧 `stream.truncated{droppedBefore}`；别的进程在跑的任务发 `stream.unavailable` 后收口（**不假装实时**）。任务不存在 → 404；方法不对 → 405。⚠️ 它的读者是**旁观者**：背压/断开只收口这条流，**不中止任务** |
+| `GET /tasks/:id/stream` | — | **任务进度流（SSE）**：先在 `id:` 里给流序号，逐帧下发 `trace.event`（body 即 `TraceRecordEvent`），终态发 `task.end` 并关闭。断线重连带 `Last-Event-ID`（或 `?from=<序号>`）即可续订 —— 只补该序号之后的事件。缓冲超限先发一帧 `stream.truncated{droppedBefore}`；别的进程在跑的任务发 `stream.unavailable` 后收口（**不假装实时**）。任务不存在 → 404；方法不对 → 405。⚠️ 它的读者是**旁观者**：背压/断开只收口这条流，**不中止任务**。⚠️ `responseMode:'public'` 且未显式 `exposeTraceEvents: true` 时**整条端点 404**（不是「没有 trace 帧」） |
 | `POST /tasks/:id/approve` | `{ decisions: { <tool_use_id>: { approved, reason? } }, decidedBy? }` | 200 `TaskRecord`（HITL 审批：批准/拒绝挂起任务，见 §6.6「人工审批」）；任务不存在 → 404；**挂起原因不是 `approval`**（含未挂起）→ 409；`decisions` 里有不在该任务 `pendingApprovals` 里的 id → **400（整批拒，记录一字不动）**；body 非法 → 400。**停机中仍可审批**（与 GET 轮询同理由） |
 | `POST /tasks/:id/cancel` | 无 body | 200 `TaskRecord`（取消：在跑的**真中断**、在睡的**不再醒**、在排队的**绝不起跑**）。落库 `status: 'cancelled'` + `error.type: 'aborted'`（取消不是失败，但原因可查）。任务不存在 → 404；已终态 → 409；**在跑但本进程没有它的句柄、或宿主不认 `signal`**（宽限 2s 内没收尾）→ 409 —— 取消**未发生**就如实说，不假装。**停机中仍可用**（停机窗口正是最想取消在飞任务的时候） |
 | `POST /tasks/:id/events` | `{ eventId?, type, payload }` —— **白名单**：全是字符串，多一个字段 → 400；`payload` 的字节上限就是 `maxBodyBytes` 那一道闸（超限 413） | 200 `TaskRecord`（事件投递：把一条事件投给**挂起**的任务，投完即续跑，事件渲染成一条 user 文本消息进消息历史 —— 见 §6.6「事件投递」）。任务不存在 → 404；**不在 `suspended` 状态**（含已终态）→ 409；同 `eventId` 重复投递 → 409（不给 `eventId` 则没有恰好一次：重复投递 = 重复进历史）；**待注入事件已达上限（64 条）→ 409**（本次事件**没有被记录** —— 先让这条 run 跑起来）。**停机中仍可用**（与审批同理由：挂起的任务只有外部输入能推进） |
@@ -781,8 +781,12 @@ npm run client    # 另一个终端：把四个 RPC 跑一遍
 `POST /run` 超 `maxConcurrentRuns` → 503 + `Retry-After`；停机中 `POST /run`、`POST /tasks` → 503。
 
 上表是缺省 `responseMode:'full'` 的兼容形状。对外多租户服务建议 `responseMode:'public'`：
-run/task 响应不再携带 trace、spec.messages、suspendedMessages 与 ownerId，SSE 的 trace 帧也默认关；
-它不改变任务库和 sinks 的完整记录。对象级授权由 `authorizeTask` 另行决定，两者不能互相替代。
+run/task 响应不再携带 trace、spec.messages、suspendedMessages 与 ownerId。
+⚠️ 它**同时收掉 trace 暴露面**（判据是 `exposeTraceEvents`，缺省 = `responseMode === 'full'`）：
+`/run` 的 SSE 不再下发 `trace.event` 帧，而 `GET /tasks/:id/stream` **整条端点 404**
+（`{ error: '任务进度流未开放' }`）—— 不是「连上了、只是没有 trace 帧」。public 模式下显式
+`exposeTraceEvents: true` 才把这两处放开；它不改变任务库和 sinks 的完整记录。
+对象级授权由 `authorizeTask` 另行决定，两者不能互相替代。
 
 #### 本地怎么调（可直接复制的命令）
 
@@ -838,7 +842,7 @@ const handler = createHttpHandler(callable, { runner });
 | `authorizeTask` | `(req, { action, taskId, task, principal })`：任务控制面的**对象级授权**，action 为 `poll/approve/cancel/event/stream`；返回 false → 403，抛 HttpException 按状态码回。审批/事件在读 body 之前判；缺省不拦（旧行为） |
 | `resolveApprovalActor` | `(req, principal) => string\|undefined`：从认证结果生成可信审批人；配置后**覆盖**审批 body 的自报 `decidedBy`。空字符串按宿主配置错误 500 |
 | `responseMode` | `'full'`（缺省，旧形状）/ `'public'`：公共模式去掉 run/task 响应的 trace、任务 spec、挂起历史与 ownerId；TaskStore/sinks 仍保留完整记录 |
-| `exposeTraceEvents` | 是否开放 `/run` 与 `/tasks/:id/stream` 的 trace 事件；缺省 = `responseMode==='full'`。公共模式下显式 true 可单独开放，但不会把完整 trace 加回 run.end |
+| `exposeTraceEvents` | trace 暴露面总闸，缺省 = `responseMode==='full'`。关着时：`/run` 的 SSE 不下发 `trace.event` 帧，`GET /tasks/:id/stream` **整条端点 404**（`任务进度流未开放`）。公共模式下显式 `true` 可单独放开这两处，但不会把完整 trace 加回 run.end |
 | `metrics` | 指标出口：给 `metricsSink()`（或任意 `{ render() }` / 返回字符串的闭包）后，`GET /metrics` 回它的 Prometheus 文本。**不鉴权**（拉取端在集群内网）；要保护请放反代后面。不给则该路径 404。⚠️ 这只管**渲染** —— 数字要真的累计，必须把**同一个** sink 注册进 `createApp({ sinks: [metrics] })`（它靠 run 收尾投递，不自己埋点），否则 `/metrics` 恒为 0 **且不报错** |
 | `maxBodyBytes` | 请求 body 上限（字节），超限回 413；缺省 1 MiB。构造期校验：必须 > 0 或 `Infinity` —— 0 会让**每个带 body 的请求**都 413（`POST /run` / `POST /tasks` / 审批全废），故直接抛错。⚠️ 还挡 `Number('') === 0`：从**空的环境变量**读出来的配置会静默变成「拒绝一切」 |
 | `maxConcurrentRuns` | 同时在跑的 `POST /run` 上限，超限回 503 + `Retry-After`；缺省 32（传 `Infinity` 恢复无上限）。构造期校验：必须 > 0 或 Infinity —— NaN 会让闸门静默失效、0/负数会全部 503，故直接抛错 |
@@ -1987,7 +1991,7 @@ const callable = {
 | 确定性 taskId 不是授权 | 原子首提能力把 taskId 定为 `task_` + 幂等键的 SHA-256，便于各进程争同一主键；它不是秘密、不证明调用者身份，也不提供租户隔离。HTTP 任务控制面仍须配置 `authenticate` 与 `authorizeTask`，不能靠 id 是否可猜来决定谁能读或改任务 |
 | 增量出口与 sink 是**两条缝** | `onTraceEvent` 是「运行期逐笔」，`sinks` 是「收尾拿整棵」——消费者与保证都不同：sink 的抛错被吞但仍会**投递**（有兜底语义），`onTraceEvent` **不保证送达**（宿主自己的流断了就断了，没有重试/重放）。要「一条都不能少」用 `sinks`；要「现在就看到」用 `onTraceEvent` |
 | 任务进度流的边界（内存 / 跨进程） | `GET /tasks/:id/stream` 的事件缓冲在**跑任务的进程内存**里：每任务最近 500 条（可用 `AsyncRunner` 的 `streamBufferEvents` 调，须为正整数，坏值构造期抛错），超限丢**最旧**并先发一帧 `stream.truncated`；终态流只留最近 16 条。**没跑完**的流另有一道**缓冲配额**（`streamNonTerminalBuffers`，缺省 32 条流；`0` = 不留）：超出即从最旧、**没有订阅者**的流开始回收**回放历史** —— 表项与序号都留着，连上来的读者先收一帧 `stream.truncated` 再转实时（**不会**变成 `stream.unavailable`，那是对别的进程说的话）；正在被订阅的流不受配额约束（不抽走正在读的数据）。**跨进程**（队列消费者在别的进程）时没有实时流：发一帧 `stream.unavailable` 后**立即收口** —— 任务已终态则补 `task.end`（随后关连接）；**非终态**则补一帧 `stream.closed`（流级收尾，不是伪造终态）并关连接，客户端此后应转去轮询 `GET /tasks/:id`。要跨进程实时请用 `onTraceEvent` 把事件转发到宿主自己的总线（Redis Streams / Kafka） |
-| 异步任务的**排队段**边界（内存） | `concurrency` 管「同时在跑几个」，**不管**「跑不上、排在后面」那一段 —— 缺省**排队段无上限**：`submit` 总是收单、`POST /tasks` 总是 202，灌多少就在内存里排多少（每条 = 一条记录 + 一棵悬挂的 `#execute` promise + 一个槽位等待者）。要背压就配 `AsyncRunner({ maxQueued })`：超限 `submit` 抛 `TaskQueueFullError`、HTTP 回 **503 + `Retry-After`**（**只在 `submit` 判** —— 恢复路径推进的是已受理任务，拦下来等于把它搁死在 store 里；幂等键命中的重复提交也不吃 503）。`runner.queued` 是实时读数（与闸同一判据）。⚠️ 进程内拒单**不等于**集群级背压：多副本各算各的，要全局就得上队列 |
+| 异步任务的**排队段**边界（内存） | `concurrency` 管「同时在跑几个」，**不管**「跑不上、排在后面」那一段 —— 缺省**排队段无上限**：`submit` 总是收单、`POST /tasks` 总是 202，灌多少就在内存里排多少（每条 = 一条记录 + 一棵悬挂的 `#execute` promise + 一个槽位等待者）。要背压就配 `AsyncRunner({ concurrency, maxQueued })` —— **必须同时给有限的 `concurrency`**（例如 `concurrency: 8`）：`concurrency` 缺省是 `Infinity`，此时排队深度恒为 0，`maxQueued` 配了也永远不会触发；那种组合在构造期直接抛错，不静默降级。超限 `submit` 抛 `TaskQueueFullError`、HTTP 回 **503 + `Retry-After`**（**只在 `submit` 判** —— 恢复路径推进的是已受理任务，拦下来等于把它搁死在 store 里；幂等键命中的重复提交也不吃 503）。`runner.queued` 是实时读数（与闸同一判据）。⚠️ 进程内拒单**不等于**集群级背压：多副本各算各的，要全局就得上队列 |
 | `traceLimits` 与 `maxEventChars` 各管一头 | `maxEventChars` 管**单个事件正文多长**（既有），`traceLimits.maxEvents` 管**整条 trace 记多少条记录事件**（本版）。两者正交、都「不设 = 不限」；超限即**停止记账**，并在 run 根留**两笔** `trace.truncated`：**起点标记** `{limit}`（断点在这里）+ **收尾摘要** `{droppedEvents, limit}`（丢了多少）—— 两笔**同时**进交付的 trace 与 `onTraceEvent` 增量流（⇒ 按 `seq` 折回仍逐字等于收尾那份；两笔簿记**不占** `maxEvents` 配额）。⚠️ 实测 `maxEventChars: false` + 大出参会让 trace 放大 **13.7×**（`npm run bench:trace` 可复现）—— 先收长度再谈采样，收益顺序比反过来大 |
 | 工具结果缺省不截断；上限要显式开 | `maxEventChars` / `traceContent` 管**记账侧**；`maxToolResultChars` 管回模型的单条结果，缺省/false = 不截断，给非负整数即截并附 `…(+N)`。它按字符而非 token/业务行数计费；要语义化摘要仍在工具内做 |
 | **采样是导出决策，不是记账决策** | 采样在 `sink` 外做（配方见 `docs/observability.md` 2.3）：被采样掉的 trace 在框架内**仍然完整记账**，只是没发给下游。所以别拿「有采样」当「可以少记账」；也正因如此，出站 `traceparent` 的 flags 恒 `00`（记录/导出决策发生在收尾之后，运行期不可知——不替下游声明） |

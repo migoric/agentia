@@ -300,8 +300,10 @@ advisory lock 的扫描互斥；它不是多机故障切换或分布式 exactly-
 1. 让写者 `drain({ timeoutMs })`（能优雅停就别硬杀），确认 `draining: true` 后从 LB 摘除；
 2. 编排层确认旧写者进程**已退出**；
 3. 备成为写者：接 `/tasks*` 流量 → 构造 `AsyncRunner({ store })` → 调一次 `resumePending({ staleAfterMs })`；
-4. 核对三个读数：`GET /healthz` 的 `suspended`（挂起读数被重建）、`GET /tasks?status=running`
-   （孤儿被认领）、`runner.queued`（排队段没有被重复灌）；
+4. 核对三个读数：`GET /healthz` 的 `suspended`（挂起读数被重建）、用 `runner.list()`（或直接查 store）看
+   `status: 'running'` 的记录是否已被认领、`runner.queued`（排队段没有被重复灌）——
+   ⚠️ HTTP 面**没有**任务列表端点（`/tasks` 只接受 `POST`），别照着 `GET /tasks?status=running`
+   去查，这些读数在进程内 API / store 上；
 5. 挂起中的任务**不需要**人工干预：等审批的等决定、等时刻的等到点，`resumePending` 会把到期的那批叫醒。
 
 ⚠️ `drain()` 是**单向闩**：置位后没有复位路径，`false`（排空超时）也意味着**宿主必须退出**。

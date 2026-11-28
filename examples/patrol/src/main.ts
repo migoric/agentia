@@ -117,6 +117,9 @@ const runner = new AsyncRunner(app, {
   runTimeoutMs: RUN_TIMEOUT_MS,
   // 审批等人不无限等：到点自动按「拒绝」恢复，让模型换路（惰性判定，不起定时器）
   approvalTimeoutMs: Number(process.env.PATROL_APPROVAL_TIMEOUT_MS ?? 900_000),
+  // 排队段上限必须配有限并发：concurrency 缺省 Infinity 时排队深度恒为 0，maxQueued 永不触发
+  // （那种组合构造期直接抛错）。这里与 HTTP 的 maxConcurrentRuns 取同一个数。
+  concurrency: 8,
   maxQueued: 64,
   // 落库失败别静默（否则任务永远停在 running，重启被重跑 = 副作用发生两次）
   onPersistError: (info) => console.error('[persist-error]', JSON.stringify(info)),

@@ -244,6 +244,29 @@ describe('AsyncRunner.maxQueued：排队段的上限', () => {
     assert.equal(ok.queued, 0);
   });
 
+  it('构造期校验：maxQueued > 0 但 concurrency 缺省（Infinity）⇒ 响亮失败', () => {
+    // 排队深度 = max(0, 等待数 + adding − (concurrency − inUse))：concurrency 缺省 Infinity 时
+    // 空槽位数恒为 Infinity ⇒ 深度恒为 0 ⇒ 闸永远不触发。此前这种组合**静默收下**，使用者看到
+    // 的是「maxQueued 配了、503 一次都没出现」，正是本旋钮要防的无界增长。
+    assert.throws(
+      () => new AsyncRunner(gatedApp(makeGate()), { maxQueued: 4 }),
+      /maxQueued 需要有限的 concurrency（例如 concurrency: 8），否则排队段无界/,
+      'maxQueued > 0 + 缺省 concurrency 必须构造期抛错',
+    );
+    // 显式传 Infinity 与缺省同义，同样拒
+    assert.throws(
+      () =>
+        new AsyncRunner(gatedApp(makeGate()), {
+          concurrency: Number.POSITIVE_INFINITY,
+          maxQueued: 1,
+        }),
+      /maxQueued 需要有限的 concurrency/,
+    );
+    // `maxQueued: 0`（不限）是缺省值，不得因这条校验把「不配排队上限」的既有配置拒了
+    const unlimited = new AsyncRunner(gatedApp(makeGate()), { maxQueued: 0 });
+    assert.equal(unlimited.queued, 0);
+  });
+
   it('HTTP：排队满 → 503 + Retry-After（不是 400）；未满 → 202', async () => {
     const gate = makeGate();
     const app = gatedApp(gate);
