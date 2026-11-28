@@ -286,6 +286,7 @@ export {
   mergeRunReports,
   renderRunReport,
   runSummary,
+  costByCapability,
 } from './integrations/report.js';
 export type {
   DurationReport,
@@ -293,7 +294,10 @@ export type {
   RunReport,
   CapabilityReport,
   RunSummary,
+  CapabilityCost,
 } from './integrations/report.js';
+export { struggleSignals } from './integrations/struggle.js';
+export type { StruggleSignals } from './integrations/struggle.js';
 
 // eval：把 mockClient 提升为一等能力（D2）—— 叶子消费模块，只依赖公共面
 export { scriptedClient } from './eval/scripted.js';

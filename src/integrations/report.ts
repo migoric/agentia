@@ -312,6 +312,95 @@ export function runSummary(trace: Trace): RunSummary {
 }
 
 /**
+ * **单次调用**的成本口径（2026-11-28，Uber「按 Skill 算成本」）。
+ *
+ * `buildRunReport` 回答「哪个能力总共花了多少」；这份回答「这个能力**每次调用**自身
+ * 花多少、最贵一次多少」—— 换便宜 worker、加载时跑脚本这类杠杆改的是单次成本，
+ * 只看总额会把「调用次数变多」误读成「变贵了」。
+ *
+ * 口径：
+ * - 每条**顶层** capability span 是一次调用，其 `usage.costEstimate` 是这次调用的账
+ *   （与 `buildRunReport` 同纪律：嵌套 capability 的 usage 是外层聚合的子集，只给
+ *   外层计；内层 calls 仍计）。顶层行数 = `calls`，各行 `costUsd` 可加总。
+ * - `unpricedCalls`：有 usage 但没 `costEstimate` 的调用数（模型不在价格表）——
+ *   与「没 usage」分开：前者要换价格表，后者要查端点。
+ * - 工具行没有 token 账（工具不计 usage），`costUsd` 为 null，只给 `calls`。
+ * - 按 `costUsd` 降序、无成本的排最后（并列按 calls 降序）。
+ */
+export interface CapabilityCost {
+  readonly capability: string;
+  readonly calls: number;
+  /** 各次调用成本之和；没有任何一次定价时为 null */
+  readonly costUsd: number | null;
+  /** 已定价调用的平均成本；无定价时为 null */
+  readonly costPerCall: number | null;
+  /** 已定价调用里最贵的一次；无定价时为 null */
+  readonly maxCostUsd: number | null;
+  /** 各次调用 token 之和；工具为 null */
+  readonly tokensTotal: number | null;
+  /** 有 usage 但算不出成本的调用数 */
+  readonly unpricedCalls: number;
+}
+
+/** 从一条 Trace 派生按能力的单次调用成本（纯函数，无副作用） */
+export function costByCapability(trace: Trace): CapabilityCost[] {
+  interface Acc {
+    calls: number;
+    costs: number[];
+    unpricedCalls: number;
+    tokens: Usage | null;
+  }
+  const accs = new Map<string, Acc>();
+  const acc = (capability: string): Acc => {
+    let a = accs.get(capability);
+    if (!a) {
+      a = { calls: 0, costs: [], unpricedCalls: 0, tokens: null };
+      accs.set(capability, a);
+    }
+    return a;
+  };
+
+  const byId = new Map<string, Span>();
+  for (const s of trace.spans) byId.set(s.spanId, s);
+
+  for (const span of trace.spans) {
+    for (const e of span.events) {
+      if (e.name !== TOOL_OUTPUT_EVENT) continue;
+      const body = e.body as Record<string, unknown> | null;
+      if (!body || typeof body !== 'object' || typeof body.tool !== 'string') continue;
+      acc(`tool:${body.tool}`).calls++;
+    }
+    if (span.kind !== 'capability') continue;
+    const a = acc(`${capabilityKindOf(span)}:${span.name}`);
+    a.calls++;
+    if (!span.usage || hasCapabilityAncestor(byId, span)) continue;
+    a.tokens = a.tokens ? { ...a.tokens } : emptyUsage();
+    addUsage(a.tokens, span.usage);
+    if (span.usage.costEstimate != null) a.costs.push(span.usage.costEstimate);
+    else a.unpricedCalls++;
+  }
+
+  return [...accs.entries()]
+    .map(([capability, a]) => {
+      const costUsd = a.costs.length > 0 ? a.costs.reduce((x, y) => x + y, 0) : null;
+      return {
+        capability,
+        calls: a.calls,
+        costUsd,
+        costPerCall: costUsd === null ? null : costUsd / a.costs.length,
+        maxCostUsd: costUsd === null ? null : Math.max(...a.costs),
+        tokensTotal: a.tokens ? usageTotal(a.tokens) : null,
+        unpricedCalls: a.unpricedCalls,
+      };
+    })
+    .sort((x, y) => {
+      const cx = x.costUsd ?? -1;
+      const cy = y.costUsd ?? -1;
+      return cy - cx || y.calls - x.calls;
+    });
+}
+
+/**
  * 汇总多条报告（跨 run 的能力排行才有统计意义）。空数组 → 空报告。
  *
  * **按 `traceId` 去重、同一 traceId 只留最后一份**（与 CLI `agentia report` 同口径，
