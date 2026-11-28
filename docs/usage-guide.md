@@ -1578,6 +1578,7 @@ console.log(mcp.url); // http://127.0.0.1:8787/mcp
 | `defineEval` | 定义「用例 + 断言」，`run()` 返回 `EvalReport` |
 
 - **为什么需要**：单测覆盖的是框架语义，evals 覆盖的是**你的 agent 语义** —— 改 prompt / 换模型 / 加工具之后有没有回归，靠断言而不是人眼。
+- **与 agentia-harness 的分工**：这里的用例是 **TypeScript 代码**（跟随应用仓库、能断言 `result.typed` 这类结构化产物）；harness 的用例是 **Markdown 资产**（跟随提示词工程目录、喂给 RSI 自改进闭环）。两边各有一个 `harvest` 也是同一分工 —— 这里收 trace 里的用例骨架（TS），harness 收 Markdown 用例。要「改提示词资产并自动验证采纳」去 harness；要「给应用代码写回归」留在这里。
 - 断言源是既有 `Trace`：「先 `search` 才 `summarize`」这类顺序断言全从 trace 读，框架不为此新增埋点。
 - `run()` **不抛**（用例失败进报告，一次跑完能看到所有回归，而不是修一个跑一次）；只有「应用建不起来」才冒泡 —— 那是环境错误，不是回归。失败 case 带 `trace`，直接看现场。
 - `scriptedClient` 的步骤**在 `finalMessage()` 成功返回后才前进**：抛错的步骤（函数步骤 `throw` 模拟 429）会在重试时**重放同一步**，想验重试就这么写。
