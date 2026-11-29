@@ -93,8 +93,10 @@ gracefulShutdown({
 
 ## 6. 资源上限（失控保险丝）
 
-- 四个旋钮：`maxIterations` / `maxCostUsd` / `maxTotalTokens` / `deadline`——**没设值就没有保险丝**。
-- 超限以 `budget_exceeded` 收尾并**算失败**（带结构化 error，不是静默截断）。
+- 三个框架内旋钮：`maxIterations` / `maxCostUsd` / `maxTotalTokens`——**没设值就没有保险丝**。
+  `deadline` **不是**框架旋钮（配置里没有它）：宿主自己把调用方的 deadline 映射成 `AbortSignal`
+  传进 run 的 `options.signal`，gRPC 宿主的写法见 [`examples/grpc-host`](../examples/grpc-host/)。
+- 预算类超限以 `budget_exceeded` 收尾并**算失败**（带结构化 error，不是静默截断）。
 - 别与「上下文预算」（trim/compact 那族）混为一谈：一个是**钱的上限**，一个是窗口管理——见
   usage-guide §6.3。
 

@@ -1,0 +1,45 @@
+name: notify-site
+
+# 这个仓的 main 一动，就让官网（agentia-site）重建 —— 官网的文档页是构建时
+# 从三个仓的 Markdown 现读的，所以任何文档/README 变更都要触发它。
+#
+# 需要 secret：SITE_DISPATCH_TOKEN
+#   fine-grained PAT，resource 只勾 agentia-site，权限「Contents: Read and write」
+#   没配时这一步直接跳过（不会把本仓 CI 弄红），官网另有 6 小时兜底定时重建。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-site
+  cancel-in-progress: true
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    env:
+      TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+      TARGET: migoric/agentia-site
+    steps:
+      - name: 未配置 token —— 跳过（不报错）
+        if: env.TOKEN == ''
+        run: echo "::notice::SITE_DISPATCH_TOKEN 未配置，跳过官网重建触发（见 agentia-site README「文档同步」）"
+
+      - name: repository_dispatch → agentia-site
+        if: env.TOKEN != ''
+        run: |
+          set -euo pipefail
+          body=$(jq -nc --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" \
+            '{event_type:"docs-changed",client_payload:{source:$repo,sha:$sha}}')
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$TARGET/dispatches" \
+            -d "$body"
+          echo "✓ 已触发 agentia-site 重建（source=${GITHUB_REPOSITORY}）"

@@ -177,6 +177,10 @@ export interface AsyncRunnerOptions {
    * 拿到槽位即离开本计数（此后归 `concurrency` 管），所以两个旋钮管的是两段、可加：
    * 进程内最多 `concurrency + maxQueued` 条任务同时在推进。
    *
+   * ⚠️ **必须同时给有限的 `concurrency`**（例如 `concurrency: 8`）：缺省 `concurrency` 是
+   * `Infinity`，此时空槽位数恒为 `Infinity` ⇒ 排队深度恒为 0 ⇒ 本旋钮永不触发。
+   * 那种组合是「配了等于没配」的静默失效，所以构造期直接抛错，而不是收下配置假装在工作。
+   *
    * ⚠️ 两个刻意的口径：
    * - **只在 `submit`（新活入口）判**：恢复路径（approve / 到期唤醒 / 崩溃重投）**不受闸**
    *   —— 它们推进的是**已受理**的任务，拦下来等于把任务永久搁死在 store 里。
@@ -319,8 +323,9 @@ export class AsyncRunner {
    * - 空槽位数 = `concurrency − #slots.inUse`。于是「同步灌 N 条」时：先到的 N 条一边进
    *   `#waiting`、一边还算着同样的空槽位，两个量相抵 ⇒ 判据正好落在
    *   「最多 `concurrency + maxQueued` 条在推进」这条对外口径上（见 `AsyncRunnerOptions.maxQueued`）。
-   * - `concurrency` 为 `Infinity`（缺省）时空槽位数是 `Infinity` ⇒ 深度恒为 0 ⇒ 闸天然不起作用，
-   *   与「缺省行为与加本旋钮之前逐字一致」对齐。
+   * - `concurrency` 为 `Infinity`（缺省）时空槽位数是 `Infinity` ⇒ 深度恒为 0 ⇒ 闸永远不会触发。
+   *   这正是构造期拒绝「`maxQueued > 0` + 缺省 `concurrency`」的原因：否则就是「配了等于没配」
+   *   的静默失效（见构造函数里的校验）。`maxQueued: 0`（不限）仍与缺省 concurrency 逐字兼容。
    */
   #queueDepth(adding = 0): number {
     const freeSlots = Math.max(0, this.concurrency - this.#slots.inUse);
@@ -449,6 +454,17 @@ export class AsyncRunner {
       // 都不是「配置宽一点」而是「配置说了另一件事」，所以构造期响亮失败。
       throw new Error(
         `maxQueued 必须为 ≥ 0 的整数（${zeroClauseOf('AsyncRunner.maxQueued')}），收到 ${opts.maxQueued}`,
+      );
+    }
+    if (this.maxQueued > 0 && this.concurrency === Number.POSITIVE_INFINITY) {
+      // 排队深度 = max(0, 等待数 + adding − 空槽位数)，而空槽位数 = concurrency − inUse：
+      // concurrency 缺省 Infinity ⇒ 深度恒为 0 ⇒ 闸永远不触发。此前这里静默收下配置，
+      // 运维看到的是「maxQueued 配了、503 却一次都没出现」——正是本旋钮要防的无界增长。
+      // 修法是构造期拒绝，而不是猜调用方想要多少并发（那会替使用者改配置）。
+      throw new Error(
+        'maxQueued 需要有限的 concurrency（例如 concurrency: 8），否则排队段无界 —— ' +
+          `concurrency 缺省为 Infinity 时排队深度恒为 0，maxQueued=${this.maxQueued} 永远不会触发；` +
+          '请同时显式配置 concurrency（maxQueued: 0 = 不限，不配 concurrency 亦可）',
       );
     }
     this.runTimeoutMs = opts.runTimeoutMs ?? 0;

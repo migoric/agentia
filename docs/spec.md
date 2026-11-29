@@ -4688,6 +4688,15 @@ task-events / anthropic / async）141/141 绿，`npm test` 三套件全过。
 「排空后再收」那一段显形；三条都含各自对应那条）；还原后 `src/transport/async.ts` 逐字节
 一致、基线复跑全绿。**外加一条真回归的现场记录**：把 `acquire` 换成同步快路径时，
 `cancel.test.ts` 的前置断言红了 —— 那不是 bug，是**时序位移**被既有用例抓住（见第 3 条的 ⚠️）。
+**2026-11-29 补：`maxQueued` 与 `concurrency` 的耦合从「静默失效」改成构造期拒绝。**
+上面第 2 条的判据用 `concurrency − inUse` 当空槽位数，而 `concurrency` 缺省是 `Infinity`
+⇒ 空槽位恒为无穷 ⇒ 排队深度恒为 0 ⇒ `maxQueued > 0` **永远不会触发**。那时这个旋钮是
+「配了等于没配」：运维看到配置生效、503 一次都不出现，排队段照旧无界增长。
+现在 `AsyncRunner` 构造期若 `maxQueued > 0` 且 `concurrency` 仍为 `Infinity` 直接抛错
+（文案指路「配一个有限 concurrency，例如 8」），不做「猜一个并发数」的静默降级；
+`maxQueued: 0`（不限）与有限 `concurrency` 的既有行为逐字节不变。
+证据：`tests/transport/max-queued.test.ts` 新增构造期用例（反向验证：注掉校验 ⇒ 该用例红）。
+
 ### 2026-09-28 ⑯ ref-tool-io-event-names：**工具 I/O 事件名单源**（外部深评 E8）
 
 事实核验（**我自己的读数**）：`'tool.input'` / `'tool.output'` 在 `src/` 里共 **12 处取值**

@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRunReport, mergeRunReports, renderRunReport, runSummary } from '../../src/index.js';
+import {
+  buildRunReport,
+  costByCapability,
+  mergeRunReports,
+  renderRunReport,
+  runSummary,
+} from '../../src/index.js';
 import type { Span, Trace } from '../../src/index.js';
 
 /**
@@ -297,6 +303,90 @@ describe('runSummary：归因四读数', () => {
       toolCalls: 0,
       iterations: 0,
     });
+  });
+});
+
+describe('costByCapability：单次调用成本口径', () => {
+  function cap(
+    spanId: string,
+    name: string,
+    cost: number | undefined,
+    over: Partial<Span> = {},
+  ): Span {
+    return span({
+      spanId,
+      kind: 'capability',
+      name,
+      attributes: { skill: name },
+      usage: {
+        inputTokens: 100,
+        outputTokens: 10,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        ...(cost !== undefined ? { costEstimate: cost } : {}),
+      },
+      ...over,
+    });
+  }
+
+  it('每次调用各记一笔：总额 / 每次平均 / 最贵一次；按总额降序', () => {
+    const trace = traceWith([
+      cap('a1', 'cheap', 0.001),
+      cap('a2', 'cheap', 0.003),
+      cap('b1', 'pricey', 0.01),
+      cap('b2', 'pricey', 0.02),
+      span({
+        spanId: 'turn-1',
+        kind: 'llm.turn',
+        name: 'm',
+        events: [{ time: 1, name: 'tool.output', body: { tool: 'grep', ok: true } }],
+      }),
+    ]);
+    const rows = costByCapability(trace);
+    assert.deepEqual(
+      rows.map((r) => r.capability),
+      ['skill:pricey', 'skill:cheap', 'tool:grep'],
+      '按总成本降序；工具无成本排最后',
+    );
+    const pricey = rows[0]!;
+    assert.equal(pricey.calls, 2);
+    assert.equal(pricey.costUsd, 0.03);
+    assert.equal(pricey.costPerCall, 0.015);
+    assert.equal(pricey.maxCostUsd, 0.02);
+    assert.equal(pricey.tokensTotal, 220, '两次调用 token 可加总');
+    assert.equal(pricey.unpricedCalls, 0);
+    const grep = rows[2]!;
+    assert.equal(grep.costUsd, null, '工具没有 token 账');
+    assert.equal(grep.costPerCall, null);
+    assert.equal(grep.tokensTotal, null);
+  });
+
+  it('嵌套 capability 不重复计账：内层只计 calls，成本留给外层', () => {
+    const trace = traceWith([
+      cap('outer', 'researcher', 0.005, { attributes: { subagent: 'researcher' } }),
+      cap('inner', 'writer', 0.004, { parentSpanId: 'outer' }),
+    ]);
+    const rows = costByCapability(trace);
+    const outer = rows.find((r) => r.capability === 'subagent:researcher')!;
+    const inner = rows.find((r) => r.capability === 'skill:writer')!;
+    assert.equal(outer.costUsd, 0.005);
+    assert.equal(inner.calls, 1, '内层调用次数仍是它自己的真账');
+    assert.equal(inner.costUsd, null, '内层成本是外层聚合的子集，不重复计');
+    assert.equal(inner.unpricedCalls, 0, '没 usage 不算未定价');
+  });
+
+  it('有 usage 但没定价 → unpricedCalls，三项成本为 null（不是 0）', () => {
+    const trace = traceWith([cap('a1', 'nope', undefined), cap('a2', 'nope', undefined)]);
+    const [row] = costByCapability(trace);
+    assert.equal(row!.calls, 2);
+    assert.equal(row!.unpricedCalls, 2);
+    assert.equal(row!.costUsd, null);
+    assert.equal(row!.costPerCall, null);
+    assert.equal(row!.maxCostUsd, null);
+  });
+
+  it('空 trace → 空数组，不抛错', () => {
+    assert.deepEqual(costByCapability(traceWith([])), []);
   });
 });
 

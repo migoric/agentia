@@ -26,7 +26,7 @@
           它不是另装的第三方追踪 SDK。
         </p>
         <div class="api-chips">
-          <span class="api-chip"><b>274</b> 个导出</span>
+          <span class="api-chip"><b>278</b> 个导出</span>
           <span class="api-chip"><b>9</b> 个层次</span>
           <span class="api-chip"><b>0</b> 个运行时依赖</span>
           <span class="api-chip"><b>4</b> 类能力</span>
@@ -293,6 +293,10 @@
             <tr><td>renderRunReport</td><td><code>(report: RunReport) → string</code></td><td>人类可读的纯文本表（CLI / 日志用）；未定价模型在 cost 列显式标出。<code>agentia report &lt;trace.jsonl&gt;</code> 就是它的薄壳。</td></tr>
             <tr><td>RunReport / CapabilityReport</td><td><code>{ traceId; status; durationMs; totalUsage; models; capabilities; unpricedModels; usageMissingModels; runs }</code></td><td>报告结构；<code>CapabilityReport</code> 含 <code>durations</code>（原始样本，merge 靠它重算跨 run 分位）。</td></tr>
             <tr><td>RunSummary</td><td><code>{ traceId; peakContextTokens; compactions; toolCalls; iterations }</code></td><td>行为摘要结构；<code>peakContextTokens</code> 可为 <code>undefined</code>（usage 没报，三态里的「不知道」）。</td></tr>
+            <tr><td>costByCapability</td><td><code>(trace: Trace) → CapabilityCost[]</code></td><td><strong>单次调用成本</strong>（纯函数）：每个能力的 calls / 总成本 / <code>costPerCall</code> / 最贵一次 / token，顶层 capability 逐 span 计账（嵌套不重复计）。回答「这个能力每次调用自身花多少」—— 换便宜 worker 这类杠杆改的是单次成本，只看总额会把调用变多误读成变贵。工具行无 token 账，cost 为 <code>null</code>。</td></tr>
+            <tr><td>CapabilityCost</td><td><code>{ capability; calls; costUsd; costPerCall; maxCostUsd; tokensTotal; unpricedCalls }</code></td><td>单次调用成本行；三项成本在没有任何一次定价时为 <code>null</code>，<code>unpricedCalls</code> 与「没 usage」分开记。</td></tr>
+            <tr><td>struggleSignals</td><td><code>(trace: Trace) → StruggleSignals</code></td><td><strong>挣扎信号</strong>（纯函数）：从 trace 机械派生「答案对了但过程很费劲」的证据 —— 工具失败数、同一工具连错后恢复的回合数、<code>(tool, input)</code> 完全重复的调用数、压缩后重新读回压缩前内容的次数。这类浪费不进 eval 报告（断言是过的），是 RSI 采集源头的补充。</td></tr>
+            <tr><td>StruggleSignals</td><td><code>{ traceId; toolErrors; toolRecoveries; repeatedInputs; rereadsAfterCompaction }</code></td><td>挣扎信号结构；四个都是计数，0 = 确认没有。</td></tr>
             <tr><td>ModelReport / DurationReport</td><td><code>{ model; turns; tokens; tokensTotal; costUsd; unpricedTurns; usageMissingTurns; durationMs; durations }</code> / <code>{ total; max; p50; p95 }</code></td><td>模型归因与时长汇总（单 run 的 p50/p95 仅供参考）。</td></tr>
           </tbody>
         </table></div>
