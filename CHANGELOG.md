@@ -5,6 +5,35 @@
 （0.x 阶段：minor 可含破坏性变更，每个破坏性变更都在对应版本的「迁移」小节里写明）。
 决策的完整证据链在 `docs/spec.md` §10（带时间线的决策日志）。
 
+## [0.11.2] - 2026-11-29
+
+### 修复
+
+**`@migor/agentia-pg` 的 peer 范围修好了：`^0.10.12` → `>=0.10.12`。**
+
+在 `0.x` 下 caret 等价于 `>=0.10.12 <0.11.0`，所以自 `0.11.0` 起，任何同时装主包 `0.11.x`
+与 `@migor/agentia-pg` 的应用 `npm install` 会直接 ERESOLVE，装不上 —— `agentia-service`
+是第一个撞上的下游。它此前只能把引擎留在 `0.10.17`。
+
+`@migor/agentia` 与 `@migor/cli` 的代码与 `0.11.1` 逐字相同；三包同步重发是为了把 pg
+这份元数据真的发出去（三包版本同步是本仓硬约定）。
+
+根因不是笔误，是两处约定互相甩锅：`scripts/release-surface.mjs` 里
+`packages/pg/package.json` 那一条写着「其 peerDependencies 用 `>=` 区间，**故不随 bump 变**」
+—— 所以 `release.mjs bump` 不会去动它；而这句话没有任何测试守着，文件里的实际值是 caret。
+没有东西会因为它红了，于是漂了 `0.11.0` / `0.11.1` 两个 minor。同批补了断言
+（`tests/scripts/release-scripts.test.ts`）：pg 的 peer 必须以 `>=` 开头。
+
+### 迁移
+
+无破坏性变更。
+
+装了 `0.11.x` 主包 + pg 的用户：本版起不需要 `--legacy-peer-deps`，也不需要本地 `overrides`。
+
+放宽后的范围没有上界（`>=0.10.12`），`0.x` 期间下一个 breaking minor 也会被当成兼容 ——
+这是发布面清单既有的取舍（换来「发版不用改 peer」），不是本版新引入的。要收紧需显式写上界
+（如 `>=0.10.12 <0.12`），代价是每次发版都要维护它。
+
 ## [0.11.1] - 2026-11-29
 
 ### 修复
@@ -4960,7 +4989,8 @@ toolkit 142 / runtime 55 / engine 403 / container 10 / store 55 —— 全绿。
 首个公开发布：`@migor/agentia` + `@migor/cli`（scope `@migor/*`），两包版本同步。
 框架本体单包；CLI 独立成包（workspaces）。
 
-[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/migoric/agentia/releases/tag/v0.11.2
 [0.11.1]: https://github.com/migoric/agentia/releases/tag/v0.11.1
 [0.11.0]: https://github.com/migoric/agentia/releases/tag/v0.11.0
 [0.10.17]: https://github.com/migoric/agentia/releases/tag/v0.10.17
