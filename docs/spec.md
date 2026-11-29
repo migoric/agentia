@@ -8679,7 +8679,8 @@ CLI 297、trace-view 117、PG 52 全绿；官网 `api.html` 导出面 262 → 26
     span 的直接 turn 为迭代。**无破坏性变更** —— additive 导出，trace 与既有行为不变）；
   → v0.11.0（costByCapability / struggleSignals 两份 trace 读数；`maxQueued` 配缺省 concurrency 改为构造期拒绝，一处破坏性变更）；
   → v0.11.1（与 0.11.0 代码相同；0.11.0 发布窗口读数误判为未上线，已确认上线，重发以保持三包同版）；
-  `AGENTIA_VERSION = '0.11.1'`。决策均见 §10。
+  → v0.11.2（pg 的 peer 范围由 caret 改为 `>=` 区间，修掉 0.11.x 下游的 ERESOLVE；代码与 0.11.1 相同，**无破坏性变更**）；
+  `AGENTIA_VERSION = '0.11.2'`。决策均见 §10。
 - DI 的 property-injection 便利写法（标准装饰器下可行）待定。
 - 模型缺省 `claude-opus-5`（`AGENTIA_MODEL` env 可覆盖）；两个内置客户端（Anthropic / OpenAI 兼容）默认走流式。
 - CLI 剩余：注册表与扫描混用时的冲突提示策略（`dev` 已落地并内建 inspector 面板；`add` 已落地，见 §10 R5）。
