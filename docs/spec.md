@@ -8678,7 +8678,7 @@ CLI 297、trace-view 117、PG 52 全绿；官网 `api.html` 导出面 262 → 26
     四维归因；`usage.missing` 的 turn 不算峰值、「没报」= `undefined` 而非 `0`，只数根
     span 的直接 turn 为迭代。**无破坏性变更** —— additive 导出，trace 与既有行为不变）；
   → v0.11.0（costByCapability / struggleSignals 两份 trace 读数；`maxQueued` 配缺省 concurrency 改为构造期拒绝，一处破坏性变更）；
-  → v0.11.1（与 0.11.0 代码相同；0.11.0 被 npm staged 未上线，改以 0.11.1 发布）；
+  → v0.11.1（与 0.11.0 代码相同；0.11.0 发布窗口读数误判为未上线，已确认上线，重发以保持三包同版）；
   `AGENTIA_VERSION = '0.11.1'`。决策均见 §10。
 - DI 的 property-injection 便利写法（标准装饰器下可行）待定。
 - 模型缺省 `claude-opus-5`（`AGENTIA_MODEL` env 可覆盖）；两个内置客户端（Anthropic / OpenAI 兼容）默认走流式。
