@@ -5,6 +5,36 @@
 （0.x 阶段：minor 可含破坏性变更，每个破坏性变更都在对应版本的「迁移」小节里写明）。
 决策的完整证据链在 `docs/spec.md` §10（带时间线的决策日志）。
 
+## [0.11.0] - 2026-11-29
+
+### 新增
+
+**`costByCapability(trace)` 与 `struggleSignals(trace)` —— 两份从 trace 派生的纯函数，补 RSI 采集与度量的两处盲区。**
+
+- `costByCapability(trace)`：按能力（`capability` span）逐次调用记成本 —— 总额、每次平均、
+  最贵一次、token；顶层 capability 逐 span 计账、嵌套不重复计，工具行没有 token 账时为 `null`。
+  `buildRunReport` 回答「这条 run 总共花多少」，它回答「每次调用自身花多少」：换便宜 worker
+  这类杠杆改的正是单次成本，只看总额会把「调用变多了」误读成「变贵了」。
+- `struggleSignals(trace)`：答案对了但过程很费劲的机械证据 —— 工具失败数、同一工具连错后
+  恢复的回合数、`(tool, input)` 完全重复的调用数、压缩后重新读回压缩前内容的次数。这类浪费
+  不进 eval 报告（断言是过的），但它是 RSI 最该采集的源头。
+- 公共导出面 274 → 278（additive）；官网 API 页同步。
+
+### 修复
+
+**`AsyncRunner` 的 `maxQueued` 在缺省 `concurrency` 下静默失效。** 排队深度用
+`concurrency − inUse` 当空槽位数，而缺省 `concurrency` 是 `Infinity` ⇒ 深度恒为 0 ⇒
+`maxQueued > 0` 永远不会触发：运维看到配置生效、503 一次都不出现，排队段照旧无界增长。
+现在构造期直接拒绝「`maxQueued > 0` + 缺省/`Infinity` `concurrency`」这个组合（文案指路
+「配一个有限 concurrency，例如 8」），不做「猜一个并发数」的静默降级。
+
+### 迁移（一处破坏性变更，必须单列）
+
+1. **只配 `maxQueued`、不配有限 `concurrency` 的部署现在启动即失败**。这是刻意的：此前那种
+   组合从未真正生效过，静默跑着只会让排队段无界增长。迁移：
+   `new AsyncRunner(app, { concurrency: 8, maxQueued: 64 })`；`maxQueued: 0`（不限）不需要
+   `concurrency`，行为不变。仓库内唯一命中的是 `examples/patrol`，已补 `concurrency: 8`。
+
 ## [0.10.17] - 2026-11-28
 
 ### 新增
@@ -4915,7 +4945,8 @@ toolkit 142 / runtime 55 / engine 403 / container 10 / store 55 —— 全绿。
 首个公开发布：`@migor/agentia` + `@migor/cli`（scope `@migor/*`），两包版本同步。
 框架本体单包；CLI 独立成包（workspaces）。
 
-[Unreleased]: https://github.com/migoric/agentia/compare/v0.10.17...HEAD
+[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/migoric/agentia/releases/tag/v0.11.0
 [0.10.17]: https://github.com/migoric/agentia/releases/tag/v0.10.17
 [0.10.16]: https://github.com/migoric/agentia/releases/tag/v0.10.16
 [0.10.15]: https://github.com/migoric/agentia/releases/tag/v0.10.15
