@@ -5,7 +5,22 @@
 （0.x 阶段：minor 可含破坏性变更，每个破坏性变更都在对应版本的「迁移」小节里写明）。
 决策的完整证据链在 `docs/spec.md` §10（带时间线的决策日志）。
 
+## [0.11.1] - 2026-11-29
+
+### 修复
+
+**重发：`0.11.0` 在 registry 上被 npm staged，未能上线；代码不变，改以 `0.11.1` 发布。**
+`@migor/cli@0.11.0` 与 `@migor/agentia-pg@0.11.0` 当时已发布成功，但「三包版本同步发布」是
+本仓的硬约定（见文件头），所以三个包一起重发 `0.11.1`。`0.11.1` 与 `0.11.0` 的代码逐字节
+相同 —— 本版没有新的行为变化，变更内容与迁移说明见 `0.11.0`。
+
+### 迁移
+
+无新增。唯一的破坏性变更仍是 `0.11.0` 那条：`maxQueued > 0` 需要同时配有限的 `concurrency`。
+
 ## [0.11.0] - 2026-11-29
+
+> **发布状态**：本版在 npm 上被 staged，未上线。实际可用版本是 `0.11.1`（代码相同）。
 
 ### 新增
 
@@ -4945,7 +4960,8 @@ toolkit 142 / runtime 55 / engine 403 / container 10 / store 55 —— 全绿。
 首个公开发布：`@migor/agentia` + `@migor/cli`（scope `@migor/*`），两包版本同步。
 框架本体单包；CLI 独立成包（workspaces）。
 
-[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/migoric/agentia/releases/tag/v0.11.1
 [0.11.0]: https://github.com/migoric/agentia/releases/tag/v0.11.0
 [0.10.17]: https://github.com/migoric/agentia/releases/tag/v0.10.17
 [0.10.16]: https://github.com/migoric/agentia/releases/tag/v0.10.16
