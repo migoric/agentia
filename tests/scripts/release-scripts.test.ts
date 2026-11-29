@@ -178,6 +178,28 @@ describe('发版工具：清单覆盖与夹具完整性', () => {
       assert.equal(pkg.publishConfig?.access, 'public', `${pkg.name} 首次发布会默认受限`);
     }
   });
+
+  it('pg 的 peer 范围是 `>=` 区间，不是 caret', () => {
+    // 清单里 `packages/pg/package.json` 那一条写着「其 peerDependencies 用 `>=` 区间，
+    // 故不随 bump 变」—— 但这句话此前**没有任何东西守着**，文件里实际是 `^0.10.12`。
+    // 两个后果叠起来就是一次静默漂移：
+    //   - `^0.10.12` 在 0.x 下等价于 `>=0.10.12 <0.11.0`，把 0.11.x 排除在外；
+    //   - 清单说它「不随 bump 变」，于是 `release.mjs bump` 也不会去修它。
+    // 两边互相甩锅，漂了 0.11.0 / 0.11.1 两个 minor 才被下游（agentia-service 装 pg）
+    // 以 ERESOLVE 撞出来。所以这条断言钉的是**清单里那句已写下的约定**，不是新规矩。
+    const pkg = JSON.parse(read(repoRoot, 'packages/pg/package.json')) as {
+      peerDependencies?: Record<string, string>;
+    };
+    const range = pkg.peerDependencies?.['@migor/agentia'];
+    if (typeof range !== 'string') {
+      assert.fail('pg 必须对主包声明 peerDependencies，否则下游装哪个版本都可能配上不兼容的主包');
+    }
+    assert.match(
+      range,
+      /^>=/,
+      `peer 范围必须是 \`>=\` 区间（清单约定它不随 bump 变），实为 ${range}`,
+    );
+  });
 });
 
 describe('release.mjs bump', () => {
