@@ -8478,6 +8478,46 @@ trim / 键序 / 白名单全空走 JSON / 数组根 / 字符串根不 JSON 化 /
 门禁：框架套件 2044／2044（+17），覆盖率 98.10 行 / 92.49 分支 / 98.92 函数（新件 100/100/100）；
 CLI 297、trace-view 117、PG 52 全绿；官网 `api.html` 导出面 262 → 269 并登记两行。
 
+### 2026-12-04 ① ref-downstream-canary：**下游金丝雀进 CI 且为必需检查 —— 当前树打包装进 harness / service 跑接地面冒烟**
+
+**动机**：本仓 verify 全绿 ≠ 下游不炸。0.11.0 的破坏性变更（`maxQueued` 配缺省
+`concurrency` 改为构造期拒绝，见 §11 进度链）是 agentia-service 升级 0.11.2 时**自己**
+撞上的 —— 它恰好有加载期校验挡着才没出事，属于运气不是机制。此前 CI 没有任何一格跑
+「下游的测试」：引擎的破坏性变更在 PR 上不可见，要等下游 bump 依赖那天才现形，
+而那时引擎侧早已合进 main、归因与回退都更贵。
+
+**形状**：新 job `downstream-canary`（必需检查）。装的不是 npm 上已发布的版本，
+而是**当前树 `npm pack` 出来的 tarball**（`@migor/agentia` + `@migor/agentia-pg`，
+先 `npm run build && npm run build:pg`，与 verify-all 第 2 步同一条命令）——
+破坏在合并前现形，不是发版后。执行体是 `scripts/canary-downstream.mjs`
+（本机同一条路：缺省读 `../agentia-harness` / `../agentia-service`，
+`CANARY_*_DIR` 可改），下游两仓是 public，checkout 不需要 secret。
+
+**刻意选择**：
+① 冒烟复刻的**不是**下游完整 `check` —— 下游 `version:check` 守它自己的发布面
+（徽章 / CHANGELOG 对齐），与引擎无关，引擎 PR 不该被那种红拦住；跑的是接地面
+（typecheck + 单测，harness 加 `e2e:offline` —— 那层真跑 HTTP/SSE/重试，是线协议
+唯一被真打的地方）。清单单源在脚本里，CI 与文档都指它。
+② **必需检查而非观察项**：本地可等价复现（三仓同机并排即可跑），不满足
+`docker-image` 那条「本机无法等价复现 ⇒ 非必需」的豁免理由；红有两种读法
+（引擎破坏 / 下游 main 自己红），后者同样拦 —— 下游红着时合引擎，出事了无法归因。
+③ 自证防「装了个寂寞」：registry 与 tarball 可能同号（0.11.2 装 0.11.2），版本断言
+证明不了引擎被真换掉 ⇒ 装完对拍包内 `dist/index.js` 的 sha256 与 tgz 里的同一文件。
+④ 下游 checkout 用 `--no-save --no-package-lock`：不碰下游的 package.json 与
+lockfile；副作用只有 node_modules 被换（脚本头注如实写明，复原 = 下游 `npm ci`）。
+
+**已知边界（不收尾）**：冒烟在 Node 24 上跑（与「其余 job 一律跟当前 LTS」同规则），
+而下游两仓自己的 CI 是 Node 22 —— 下游在 24 上的特有病（如 harness db 测试在
+reporter 冲刷竞态下的输出吞行）会影响红时的可读性，不影响通过性判定。
+跨仓 blocking 的成本被刻意接受：下游 main 红期间引擎 PR 会被一起拦，这是
+「三仓是一个系统」的代价。
+
+**验证面**：本机对两仓真实克隆各跑一遍全绿（含 `npm ci` → 装 tarball → 冒烟全链）；
+反向验证两条 —— ① 指向下游不存在的目录 ⇒ exit 2 并给出环境变量指引（不是 exit 1）；
+② 在下游克隆里植入一条对引擎导出的错误断言 ⇒ 金丝雀 exit 1 并点名那个仓。
+分支保护实配经 `node scripts/check-branch-protection.mjs` 对拍一致（仓内推导 6 条
+必需检查 ↔ GitHub 实配）。
+
 ## 11. 开放项
 
 
