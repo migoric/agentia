@@ -514,7 +514,11 @@ describe('CLI 结构守卫（W1 规模棘轮 / W2 产物零 import / W3 源码�
   //   两个实例的写者重叠原本没有任何人知道（`dev-runner.ts` 的「单进程写者前提天然满足」
   //   只在一次会话内成立）。三处的判据都有用例：`test/dev-lock.test.mjs` 7 条、
   //   `panel-logic.test.mjs` 的 `budgetLine` 3 条、`panel-truth.test.mjs` 3 条接线守卫。
-  const TOTAL_BUDGET = 11688;
+  // 2026-12-05（dependabot 批次随修，Biome 2.6.9）：11688 → 11690（+2）=
+  //   inspector-page.html 的 `.md-p/.md-list/.md-pre :last-child` 覆盖移到三条基础规则**之后**
+  //   —— 2.6.9 的 `noDescendingSpecificity` 把它标成告警（特异度须沿源码序递增）；
+  //   级联结果不变（0-2-0 > 0-1-0），+2 行是「为什么刻意放后」的注。单文件基线未抬（在 2166 内）。
+  const TOTAL_BUDGET = 11690;
 
   it('W1 规模棘轮：单文件不超基线、总量不超基线、每个文件都登记在表', () => {
     const files = readdirSync(SRC).filter((f) => f.endsWith('.ts') || f.endsWith('.html'));
