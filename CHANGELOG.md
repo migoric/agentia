@@ -5,6 +5,34 @@
 （0.x 阶段：minor 可含破坏性变更，每个破坏性变更都在对应版本的「迁移」小节里写明）。
 决策的完整证据链在 `docs/spec.md` §10（带时间线的决策日志）。
 
+## [0.11.3] - 2026-12-05
+
+### 变更
+
+**运行时代码与 `0.11.2` 逐字相同；这一版发出去的是「随包的文档」与「版本号」两件事。**
+自 `v0.11.2` 以来 `src/` 只动过一处**注释**（`engine/retry.ts` 的 `definedOnly`：原文说
+「tsconfig 未开 `exactOptionalPropertyTypes`」，实际那个开关 2026-09-18 起就是 `true` 且
+列为承重开关 —— 理由写反了；函数保留，注释改成「这是运行时防御，不是类型防御，开关开着
+也不能删」）。
+
+真正的对外产物变化在 `docs/usage-guide.md` —— 它是**单源文档**，构建时被拷成两包的
+`dist/AGENTS.md`、写进 `agentia create` 生成的新项目、并原样进官网 `/llms-full.txt`：
+
+- 补上 `runSummary` / `struggleSignals` / `costByCapability` 三个公共出口的散文说明与示例。
+  这三个是 `0.11.0` 就发了的，但此前在唯一的使用者说明里**缺席** —— 读 `AGENTS.md` 的人
+  看不到它们，等于发了没写。
+- 其余为依赖 bump（`astro`、`lenis`、dev 组，均不参与运行时）与一条 CI 变更（下游金丝雀
+  进必需检查：用当前树打包装进 `agentia-harness` / `agentia-service` 跑冒烟）。
+
+**为什么用一个 patch 号位发一份「代码没变」的版本**：三包版本同步是本仓硬约定，
+`agentia-harness` 的 `0.11.3` 要把依赖写成 `^0.11.3`（发版当日升级当版依赖），而 main 上
+挂着「已发布」而 registry 没有会一直撒谎到发出去为止。与 `0.11.1` / `0.11.2` 那两次
+「代码相同、重发同步版本」是同一类动作。
+
+### 迁移
+
+无破坏性变更，无动作。`AGENTIA_VERSION` 报 `0.11.3`，`dist/AGENTS.md` 的导出说明变长。
+
 ## [0.11.2] - 2026-11-29
 
 ### 修复
@@ -4989,7 +5017,8 @@ toolkit 142 / runtime 55 / engine 403 / container 10 / store 55 —— 全绿。
 首个公开发布：`@migor/agentia` + `@migor/cli`（scope `@migor/*`），两包版本同步。
 框架本体单包；CLI 独立成包（workspaces）。
 
-[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.3...HEAD
+[0.11.3]: https://github.com/migoric/agentia/releases/tag/v0.11.3
 [0.11.2]: https://github.com/migoric/agentia/releases/tag/v0.11.2
 [0.11.1]: https://github.com/migoric/agentia/releases/tag/v0.11.1
 [0.11.0]: https://github.com/migoric/agentia/releases/tag/v0.11.0
