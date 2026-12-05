@@ -201,6 +201,7 @@ if [ $fail -eq 0 ]; then
     'e2e-mcp|e2e:mcp —— 本机跑：npm run e2e:mcp'
     'e2e-mcp-server|e2e:mcp:server —— 本机跑：npm run e2e:mcp:server（离线零网络，CI 与本机同一条路）'
     'import-floor|导入下限（Node 18 / 20）—— 本机跑：npx node@18 scripts/check-import-floor.mjs'
+    'downstream-canary|下游金丝雀（当前树打包装进 harness/service 跑接地面冒烟）—— 本机跑：npm run build && npm run build:pg && node scripts/canary-downstream.mjs（缺省读 ../agentia-harness 与 ../agentia-service，CANARY_*_DIR 可改；⚠️ 会重建下游的 node_modules）'
   )
   # 分片只覆盖链上的一部分 ⇒ 这段「其余必需检查」的说明对它有误导（它连本链都没跑完）。
   if [ "$shard" = all ]; then

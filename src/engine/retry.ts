@@ -47,9 +47,10 @@ export type ResolvedRetry = Required<RetryOptions>;
  * 剔除**显式 `undefined`** 的键。
  *
  * `{ ...DEFAULTS, ...o }` 里，`o` 上值为 `undefined` 的键会**照常覆盖**默认值 ——
- * 它不是「没给」，而是「给了一个 undefined」。tsconfig 未开
- * `exactOptionalPropertyTypes`，所以 `{ maxAttempts: cfg.retries }` 这类
- * spread/透传组装出来的配置能带着 undefined 过类型检查，一路抵达 resolveRetry。
+ * 它不是「没给」，而是「给了一个 undefined」。`exactOptionalPropertyTypes` 只挡得住
+ * **类型侧**的调用方：JS 调用方与 `any` 透传（`{ maxAttempts: cfg.retries }` 这类从
+ * 运行时配置装出来的对象）仍能带着显式 undefined 一路抵达 resolveRetry。
+ * 所以本函数是运行时防御，不是类型防御 —— 开关开着也不能删。
  */
 function definedOnly(o: RetryOptions | undefined): RetryOptions {
   const out: RetryOptions = {};

@@ -162,6 +162,58 @@ jobs:
       - name: e2e:mcp:server
         run: npm run e2e:mcp:server
 
+  # ── 下游金丝雀：当前树打包 → 装进下游两仓 → 跑它们的接地面冒烟 ─────────────────
+  # 为什么需要它（2026-12-04 ref-downstream-canary）：本仓 verify 全绿 ≠ 下游不炸 ——
+  # 0.11.0 的破坏性变更（`maxQueued` 配缺省 `concurrency` 构造期拒绝）是
+  # agentia-service 升级时**自己**撞上的；此前 CI 没有任何一格跑「下游的测试」。
+  # 本 job 装的不是 npm 上已发布的版本，而是**当前树 npm pack 出来的 tarball** ——
+  # 破坏在合并前现形，不是发版后。
+  #
+  # 冒烟复刻的不是下游的完整 check（下游 version:check 守它自己的发布面，与引擎无关），
+  # 而是与 agentia 的接地面：typecheck + 单测（harness 加 e2e:offline —— 那层真跑
+  # HTTP/SSE/重试，单测碰不到）。清单的单源在 `scripts/canary-downstream.mjs`。
+  #
+  # 下游两仓是 public，默认 token 即可 checkout，不需要 secret。
+  # 红了两种读法：本仓的破坏性变更没打招呼，或下游 main 自己红着 —— 后者也该拦：
+  # 下游红着时合引擎，出事了无法归因。
+  downstream-canary:
+    name: 下游金丝雀（harness + service 冒烟）
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      # 与 verify-all 第 2 步同一条命令：测的是发布形态的产物（pg 从根 dist 解析类型），
+      # 缺 build:pg 时 tarball 里的 packages/pg/dist 是陈旧的
+      - name: 构建（根包 + pg 包）
+        run: npm run build && npm run build:pg
+
+      - name: 取出 agentia-harness
+        uses: actions/checkout@v7
+        with:
+          repository: migoric/agentia-harness
+          path: downstream/agentia-harness
+
+      - name: 取出 agentia-service
+        uses: actions/checkout@v7
+        with:
+          repository: migoric/agentia-service
+          path: downstream/agentia-service
+
+      - name: 金丝雀（装 tarball + 跑两仓冒烟）
+        env:
+          CANARY_HARNESS_DIR: downstream/agentia-harness
+          CANARY_SERVICE_DIR: downstream/agentia-service
+        run: node scripts/canary-downstream.mjs
+
   # ── deploy 示例的镜像：**在 CI 里真构建一次** ────────────────────────────────────
   # 为什么要有它：`examples/deploy` 是定位里「交付可上线的服务」那一脚的参考实现，
   # 而它的 Dockerfile 此前**没有任何门禁构建过** —— 本机没有 docker、本地链跑不了它，

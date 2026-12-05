@@ -57,8 +57,13 @@ const read = (rel: string): string => readFileSync(join(repoRoot, rel), 'utf8');
  * 表格里的**实测值**是「写下时的快照」（会腐烂，别当权威读数用）；判据只用 `max`。
  */
 const TOTAL_BUDGET: Array<{ file: string; max: number; measured: string }> = [
-  { file: 'AGENTS.md', max: 44000, measured: '41,411（2026-10-14）' },
-  { file: 'CONTRIBUTING.md', max: 4200, measured: '3,730（2026-10-14）' },
+  // 2026-12-04 提额（44,000→44,100 / 4,200→4,240）：`downstream-canary` 成为第 6 个必需检查，
+  // 而布线守卫（tests/scripts/verify-all-wiring.test.ts）**强制**新 job 在 AGENTS.md 的 CI 段落
+  // 与 CONTRIBUTING.md 的两处名单里点名 —— 这是一次结构性增长，文案本身已过两轮压缩
+  // （rationale 指回 scripts/canary-downstream.mjs 头注与 spec §10 2026-12-04
+  // ref-downstream-canary，不在必读集里复制）。余量回到「不足一成」的常态。
+  { file: 'AGENTS.md', max: 44100, measured: '44,064（2026-12-04）' },
+  { file: 'CONTRIBUTING.md', max: 4240, measured: '4,214（2026-12-04）' },
 ];
 
 /** `docs/guards.md` 的**单行**上限（码点）。它不设总量上限：行数增长是注册表的设计。 */

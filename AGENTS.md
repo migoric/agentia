@@ -465,14 +465,16 @@ agentia/                     # npm 包 @migor/agentia（框架本体，单包）
     停在 suspended），没有错误码 ⇒ 只能靠长跑 + 逐笔对账抓）。**不并入**上面 8 步，理由同
     `e2e:soak`。改了 `transport/` 的挂起面（approval-supervisor / signal-supervisor /
     resume-scanner / wake-policy）值得跑它。
-  - **CI**：`.github/workflows/ci.yml` —— 七个 job：① `verify`（`bash scripts/verify-all.sh`，与本地**同一条链**，
+  - **CI**：`.github/workflows/ci.yml` —— 八个 job：① `verify`（`bash scripts/verify-all.sh`，与本地**同一条链**，
     不新增检查项）；② `lint`（`npx biome ci . --error-on-warnings`）；③ `import-floor`（在 Node 18/20 上验证「包可导入」——
     守住 `engines: >=18` 的声明，见 `scripts/check-import-floor.mjs`）；④ `e2e:mcp`（runner 无 uvx ⇒ 必走回落分支，
     同时当回落守卫）；⑤ `e2e:mcp:server`（MCP 反向桥端到端，离线零网络，CI 与本机同一条路）；
     ⑥ `deploy-website`（**发布**，只在 `main` 上跑：`needs: [verify, lint]` + `npm run deploy:website`
     推 Cloudflare Pages。PR 上 skip。**它不是必需状态检查，不要加进分支保护** —— 同下面 `verify` 的坑）；
     ⑦ `docker-image`（**构建 `examples/deploy` 的镜像**：本机没有 docker、本地链跑不了它，于是「镜像建不建得起来」
-    此前只活在文档的示例命令里。**同样不是必需状态检查**，但它把那一跳变成 CI 侧的真实构建 —— 首次绿就是它的验证）。
+    此前只活在文档的示例命令里。**同样不是必需状态检查**，但它把那一跳变成 CI 侧的真实构建 —— 首次绿就是它的验证）；
+    ⑧ `downstream-canary`（**下游金丝雀**：当前树打包装进 harness / service 两仓冒烟，把
+    「下游会不会炸」提前到 PR 上；细节见 2026-12-04 ref-downstream-canary 与脚本头注）。
     **`verify` 的 job name 是分支保护的必需状态检查，改名 = PR 永远等不到该检查 → 卡死**；
     同理**不要给 `verify` 加 matrix**（matrix 会给检查名加后缀）。要挡更低 Node 版本请另开 job。
     发布 job 需要仓库 secret `CLOUDFLARE_API_TOKEN`（Account → Cloudflare Pages → Edit）与
