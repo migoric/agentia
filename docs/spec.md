@@ -8720,7 +8720,11 @@ reporter 冲刷竞态下的输出吞行）会影响红时的可读性，不影�
   → v0.11.0（costByCapability / struggleSignals 两份 trace 读数；`maxQueued` 配缺省 concurrency 改为构造期拒绝，一处破坏性变更）；
   → v0.11.1（与 0.11.0 代码相同；0.11.0 发布窗口读数误判为未上线，已确认上线，重发以保持三包同版）；
   → v0.11.2（pg 的 peer 范围由 caret 改为 `>=` 区间，修掉 0.11.x 下游的 ERESOLVE；代码与 0.11.1 相同，**无破坏性变更**）；
-  `AGENTIA_VERSION = '0.11.2'`。决策均见 §10。
+  → v0.11.3（运行时代码与 0.11.2 逐字相同（src 只动一处注释）；发的是随包文档与版本号 ——
+    `docs/usage-guide.md`（→ 两包 `dist/AGENTS.md` / 官网 `/llms-full.txt`）补上 0.11.0 就发了、
+    却一直缺席的 `runSummary` / `struggleSignals` / `costByCapability` 三个出口的说明；
+    三包同步以便 harness 0.11.3 把依赖写成 `^0.11.3`。**无破坏性变更**）；
+  `AGENTIA_VERSION = '0.11.3'`。决策均见 §10。
 - DI 的 property-injection 便利写法（标准装饰器下可行）待定。
 - 模型缺省 `claude-opus-5`（`AGENTIA_MODEL` env 可覆盖）；两个内置客户端（Anthropic / OpenAI 兼容）默认走流式。
 - CLI 剩余：注册表与扫描混用时的冲突提示策略（`dev` 已落地并内建 inspector 面板；`add` 已落地，见 §10 R5）。
