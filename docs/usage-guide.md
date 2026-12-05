@@ -1301,6 +1301,26 @@ calls / err / 耗时照记（那是它自己这次调用的真账）。
 > 要看分位请用 `mergeRunReports` 汇总多条，或用 `metricsSink` 的直方图。
 > CLI 报告的聚合口径与 `agentia dev` 面板的能力排行同源（同一份 `@migor/trace-view` 实现）。
 
+同一条 trace 还能派生三份更窄的读数（都是纯函数，与报告同口径、各回答一个问题）：
+
+| API | 说明 |
+|---|---|
+| `runSummary(trace)` | 一次 run 的行为摘要 → `RunSummary`：`peakContextTokens`（峰值上下文，input + cacheRead + cacheCreation 的 input 侧估算；`usage.missing` 的 turn **不计入** —— 全 0 的「没报」不是真的 0，全 missing 时保持 `undefined` 而不是 `0`）、`compactions`（`context.budget` 压缩次数）、`toolCalls`（带 tool 名的 `tool.output` 事件数）、`iterations`（**直属 run 根**的 `llm.turn` 数 —— 嵌在能力里的 turn 是子 agent 的迭代，不算；全派给子 agent 时是 `0`，有意义的真值） |
+| `struggleSignals(trace)` | 挣扎信号 → `StruggleSignals`：`toolErrors`（`tool.output` 里 ok=false 的次数）、`toolRecoveries`（同一工具连续失败后成功的回合数）、`repeatedInputs`（(tool, input) 完全重复的调用，不含首次 —— 上下文里已经在重绕圈）、`rereadsAfterCompaction`（第一次压缩之后重新调用压缩前已调过的 (tool, input) —— 「压缩白做了」的直接证据）。事件按 `time` 稳定排序后扫描：HITL / timer 恢复段记在父 span 上的事件不会因此错判先后 |
+| `costByCapability(trace)` | 按能力的**单次调用**成本 → `CapabilityCost[]`：每个能力 `calls` / `costUsd` / `costPerCall` / `maxCostUsd` / `tokensTotal` / `unpricedCalls`。与 `buildRunReport` 的总额互补：换便宜 worker、加载时跑脚本这类杠杆改的是**每次调用**的成本，只看总额会把「调用次数变多」误读成「变贵了」。嵌套 capability 的 usage 只计顶层（与报告同纪律，各行可加总）；工具行没有 token 账（`costUsd` / `tokensTotal` 为 `null`，只给 `calls`）；`unpricedCalls`（有 usage 但模型不在价格表）与「没 usage」分开 —— 前者要补价格表，后者要查端点。按 `costUsd` 降序、无成本的排最后 |
+
+```ts
+import { costByCapability, runSummary, struggleSignals } from '@migor/agentia';
+
+const summary = runSummary(trace);
+if ((summary.peakContextTokens ?? 0) > 100_000) console.warn('逼近上下文上限');
+const struggles = struggleSignals(trace);
+if (struggles.rereadsAfterCompaction > 0) console.warn('压缩之后又重读了同样的输入');
+for (const row of costByCapability(trace)) {
+  console.log(row.capability, row.calls, row.costPerCall ?? '未定价');
+}
+```
+
 那个 jsonl 从哪来 —— 框架内置了文件 sink，一行接入（零依赖）。它产出的格式就是
 **CLI 五件套的输入**：`agentia report` / `agentia diff` / `agentia harvest` / `agentia export` /
 `agentia view` 都吃这个文件（一行一个 JSON，裸 Trace）：
