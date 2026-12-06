@@ -18,6 +18,6 @@
     "lenis": "^1.3.28"
   },
   "devDependencies": {
-    "node-html-parser": "^9.0.7"
+    "node-html-parser": "^9.0.8"
   }
 }
