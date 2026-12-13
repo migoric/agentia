@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.2.5",
-    "@fontsource/space-grotesk": "^5.2.5",
+    "@fontsource/space-grotesk": "^5.3.1",
     "@migor/trace-view": "0.11.3",
     "astro": "^7.4.13",
     "gsap": "^3.15.1",
