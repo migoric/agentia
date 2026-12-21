@@ -11,7 +11,8 @@
 
 ```bash
 npm install
-npm run demo     # 零 API key、零网络、零副作用，30ms 跑完并自检
+npm run demo       # 编排骨架：零 API key、零网络、零副作用，30ms 跑完并自检
+npm run demo:full  # 六图全量策略层：t_77 东京订票，37 条断言（见下文「六图全量实现」）
 ```
 
 `npm run demo` 用 `scriptedClient` 把每个 agent 的回合写成剧本，于是**编排路径本身是可断言的**：
@@ -83,7 +84,9 @@ Worker   = runner.submit() 开的一条 task
 | `src/tools.ts` | 三个工具（读 / 搜 / 写） | `write_file` 标 `approval: 'required'` —— 唯一不可逆的动作 |
 | `src/orchestrator.ts` | **编排核心，全示例唯一「聪明」的地方** | 拆单 → 派发 → 等落地 → 汇总；`dispatchGoal`（只派发）与 `runGoal`（派发 + 等） |
 | `src/sandbox.ts` | 内存工作区 | 换成真文件系统时要自己补路径边界与写幂等 |
-| `src/demo.ts` | 离线确定性 demo | 剧本即回归测试；`SUPERAGENT_DEMO_OUT` 指向文件时才落产物（给门禁用，平时零副作用） |
+| `src/demo.ts` | 离线确定性 demo（编排骨架） | 剧本即回归测试；`SUPERAGENT_DEMO_OUT` 指向文件时才落产物（给门禁用，平时零副作用） |
+| `src/demo-full.ts` | 六图全量 demo（策略层） | t_77 场景逐图断言；零副作用；验证 L0–L3 / 记忆 / 打扰 / 注入 / 回放 |
+| `src/runtime/` | 六图策略层（6 个模块 + 装配） | `gateway` / `memory` / `proactive` / `trust` / `checkpoint` / `audit` + `index` 装配；框架刻意不做的产品策略都在这里 |
 | `src/main.ts` | 真服务 | HTTP 宿主 + 多 runner + 审批路由 + 优雅停机 |
 
 ## 六个坑
@@ -106,15 +109,50 @@ Worker   = runner.submit() 开的一条 task
    还有**挂起段 + 恢复段两棵**，恢复段 link 到挂起段（不是 Router）⇒ 回家要走**两跳**。
    demo 的 `hopsTo()` 把这件事画成了缩进链路图 —— 第一版断言写成「一跳」直接判错了框架的正确行为。
 
+## 六图全量实现（`src/runtime/` + `npm run demo:full`）
+
+上面那套「常驻型个人 Agent」架构图（1/6–6/6）在这里有一份**可执行的策略层实现**。
+它**叠加**在编排骨架之上，不改上面的 demo / 门禁一行：
+
+```bash
+npm run demo:full   # 零 key、零网络、零副作用，t_77 东京订票场景，37 条断言全中
+```
+
+`src/runtime/` 六个模块逐图对应（框架原语照旧复用，策略层是应用自己的）：
+
+| 图 | 模块 | 实现要点（全部可断言） |
+|---|---|---|
+| 1/6 常驻型 vs 单轮 | `demo-full.ts` | 任务 / 记忆 / 确认状态独立存放，`s1` 生成 `t_77` |
+| 2/6 四层架构 | `index.ts` | `PersonalAgentRuntime` 装配：交互触发 / Agent 核心 / 能力 / 持久化 |
+| 3/6 记忆系统 | `memory.ts` | 写入（提炼→过滤→撤销旧值）· 召回（改写→混合检索→时效衰减→预算裁剪）· 分层晋升；敏感信息（证件号/密钥）默认不存 |
+| 4/6 工具网关 | `gateway.ts` | L0 放行 / L1 留撤销点 / L2 **一次性令牌 + 24h 超时** / L3 拒绝；幂等键 `t_77:s5` 重投不重复扣款；可挂到框架的 `CapabilityMiddleware` 缝 |
+| 5/6 主动调度 | `proactive.ts` | 触发去重 / 租约 / 心跳静默；打扰决策 `重要性×紧急度×免打扰` → push / wechat / email-digest / silent（图里 08:00 / 11:20 / 15:00 / 22:30 四条原样复现） |
+| 6/6 安全 + 崩溃恢复 | `trust.ts` / `checkpoint.ts` | 邮件注入剥离 + 标 `origin=web`（不可冒充 user）；cp_01…cp_04 落盘 → worker 崩溃 → 回放不重调、前沿停在 s4；非确定性步骤在边界外读写时钟 → 回放报错 |
+| 横切：审计 | `audit.ts` | append-only 行为记录：每条带 trace_id / token / 成本，用户能看到「做过什么、为什么」 |
+
+**为什么是叠加不是替换**：框架给了引擎（`task` / `approval` / `memory` / `trace` / `Scheduler`），
+而图里的 L0–L3、记忆分层、打扰决策、信任边界、检查点是**产品策略**，框架刻意不做。
+两层分开 ⇒ 上面的 `npm run demo` 与 e2e 门禁（plan `T1+T2`、4 棵树、fix 两跳）一行不用改。
+`demo:full` 只验策略对象本身，不重复验挂起/恢复（那部分由原 demo + 门禁负责）。
+
+两个实现取舍值得说明：
+- **提炼器在 demo 里是规则抽取**（`RuleExtractor`），零 key 可断言；生产换 LLM 抽取时实现同一个
+  `ExtractStrategy` 接口即可 —— 这正是「记忆是可审计的数据，不是模型权重」的好处。
+- **L2 的挂起仍走框架** `approval:'required'`（见 `tools.ts`）；`ToolGateway` 只做判定 + 令牌 + 审计，
+  不重复实现 `suspended` 状态机，否则会和 `TaskRecord` 打架。
+
 ## 边界（本示例刻意没做）
 
 - **渠道接入**（群聊 / GitHub / 邮件）：那是宿主的路由与鉴权，`examples/agent-endpoint` 给了增量改造的写法。
-- **事件过滤**：Super-agent 的「主动」= 事件源 + 两级过滤 + 派发。框架只给 `Scheduler` 与 `submit`，
-  「什么值得处理」是你的策略。⚠️ 成本纪律：第一级必须用规则挡掉绝大多数事件，别对每条消息跑一次模型。
+- **事件过滤的生产版**：`runtime/proactive.ts` 给了第一级规则过滤的可断言实现，但真跑要把它接到
+  `Scheduler` + `submit` 上，并按你的业务定义「什么值得处理」。⚠️ 成本纪律：第一级必须用规则挡掉绝大多数事件，别对每条消息跑一次模型。
 - **跨渠道会话归并**（「同一件事」在群聊和 PR 评论里各说了一遍）：框架的 `SessionStore` 是对话维度、
   不做归并，得自己在渠道层映射到同一个 `sessionId`。
-- **崩溃恢复**：`resumePending` 没接进来（示例用 `:memory:` 默认跑）。真部署时在启动时调一次，
+- **崩溃恢复的真跑接线**：`runtime/checkpoint.ts` 给了步骤级检查点机制，`demo:full` 在进程内演练了回放；
+  但**真服务**（`npm start`）的 `resumePending` 还没接进来（默认 `:memory:`）。真部署时在启动时调一次，
   并设 `staleAfterMs`（多副本共库时它是「判不了才用」的兜底，同机按 pid 判死活）。
+- **真持久化**：`runtime` 的审计 / 检查点 / 记忆目前是内存实现（为 demo 零副作用）；生产换只追加的库
+  （SQLite append 表 / 对象存储）与向量库，接口不变。
 
 ## 相关阅读
 
