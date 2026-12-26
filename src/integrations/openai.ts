@@ -98,9 +98,11 @@ export function createOpenAIClient(opts: OpenAIClientOptions = {}): ModelClient 
     messages: {
       stream(params) {
         const textCallbacks: Array<(delta: string) => void> = [];
+        const thinkingCallbacks: Array<(delta: string) => void> = [];
         return {
-          on(event: 'text', cb: (delta: string) => void) {
+          on(event: 'text' | 'thinking', cb: (delta: string) => void) {
             if (event === 'text') textCallbacks.push(cb);
+            else if (event === 'thinking') thinkingCallbacks.push(cb);
           },
           async finalMessage(): Promise<Message> {
             const req = toOpenAIRequest(params);
@@ -172,7 +174,7 @@ export function createOpenAIClient(opts: OpenAIClientOptions = {}): ModelClient 
                 'OpenAI 流式响应没有 body（端点声明了 event-stream 却没给流）',
               );
             }
-            return await readStream(res.body, params.model, textCallbacks);
+            return await readStream(res.body, params.model, textCallbacks, thinkingCallbacks);
           },
         };
       },
@@ -243,6 +245,8 @@ interface OpenAIStreamChunk {
     finish_reason?: string | null;
     delta?: {
       content?: string | null;
+      /** DeepSeek / Kimi / Qwen 等 OpenAI 兼容端点的思考增量字段 */
+      reasoning_content?: string | null;
       tool_calls?: Array<{
         index?: number;
         id?: string;
@@ -470,6 +474,7 @@ async function readStream(
   body: ReadableStream<Uint8Array>,
   fallbackModel: string,
   textCallbacks: Array<(delta: string) => void>,
+  thinkingCallbacks: Array<(delta: string) => void>,
 ): Promise<Message> {
   const acc: StreamAccumulator = { text: '', toolCalls: new Map() };
   let sawDone = false;
@@ -498,7 +503,7 @@ async function readStream(
         streamUsageOf(acc),
       );
     }
-    applyChunk(acc, chunk, textCallbacks);
+    applyChunk(acc, chunk, textCallbacks, thinkingCallbacks);
   }
   // 终止证据：收到 `[DONE]`，或拿到 finish_reason。二者皆无 = 流在上游/代理侧被提前关闭。
   //
@@ -534,6 +539,7 @@ function applyChunk(
   acc: StreamAccumulator,
   chunk: OpenAIStreamChunk,
   textCallbacks: Array<(delta: string) => void>,
+  thinkingCallbacks: Array<(delta: string) => void>,
 ): void {
   if (chunk.id) acc.id ??= chunk.id;
   if (chunk.model) acc.model ??= chunk.model;
@@ -546,6 +552,10 @@ function applyChunk(
     acc.text += delta.content;
     // 逐 token 下发 —— 这就是「打字机」效果的全部来源
     for (const cb of textCallbacks) cb(delta.content);
+  }
+  const reasoning = delta?.reasoning_content;
+  if (reasoning) {
+    for (const cb of thinkingCallbacks) cb(reasoning);
   }
   for (const tc of delta?.tool_calls ?? []) {
     const index = tc.index ?? 0;

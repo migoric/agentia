@@ -35,9 +35,11 @@ export function scriptedClient(steps: ScriptedStep[]): ModelClient {
     messages: {
       stream(params: unknown) {
         const handlers: Array<(delta: string) => void> = [];
+        const thinkingHandlers: Array<(delta: string) => void> = [];
         return {
-          on(event: 'text', cb: (delta: string) => void): void {
+          on(event: 'text' | 'thinking', cb: (delta: string) => void): void {
             if (event === 'text') handlers.push(cb);
+            if (event === 'thinking') thinkingHandlers.push(cb);
           },
           async finalMessage(): Promise<Message> {
             const step = steps[cursor];
@@ -53,7 +55,11 @@ export function scriptedClient(steps: ScriptedStep[]): ModelClient {
             for (const block of (message.content ?? []) as Array<{
               type?: string;
               text?: string;
+              thinking?: string;
             }>) {
+              if (block.type === 'thinking' && block.thinking) {
+                for (const h of thinkingHandlers) h(block.thinking);
+              }
               if (block.type === 'text' && block.text) {
                 for (const h of handlers) h(block.text);
               }

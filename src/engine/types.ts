@@ -242,6 +242,12 @@ export interface RunPolicyInput {
   labels?: Record<string, string>;
   /** 文本增量回调（终端/SSE 用） */
   onText?: (delta: string) => void;
+  /**
+   * 模型思考增量回调（thinking_delta / reasoning_content，实时逐分片下发）。
+   * 与 `onText` 同口径：只对当前主循环生效，不自动透传给 @SubAgent / @Skill 子循环；
+   * 模型或自定义 client 不支持思考流时不触发。回调抛错被吞，不影响 run。
+   */
+  onThinking?: (delta: string) => void;
   /** 中断信号：中止则本回合结束后以 stopReason='aborted' 收尾（不抛异常） */
   signal?: AbortSignal;
   /**

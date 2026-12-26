@@ -110,6 +110,7 @@ export interface AgentLoopArgs<S extends JsonSchema = JsonSchema> {
   /** llm.turn 的父 span（run 根 / 子 agent 的 capability span） */
   parentSpanId: SpanId | null;
   onText?: ((delta: string) => void) | undefined;
+  onThinking?: ((delta: string) => void) | undefined;
   /** 中断信号：中止后不再发起新回合，以 stopReason='aborted' 收尾 */
   signal?: AbortSignal | undefined;
   /** 模型请求重试策略（缺省开启；false 关闭）。见 engine/retry.ts */
@@ -447,6 +448,19 @@ export async function streamTurn<S extends JsonSchema>(ctx: LoopContext<S>): Pro
             /* 观测是辅助动作：回调抛错不得影响 run（与 onUnpricedModel 同口径） */
           }
         });
+        // 思考流：旧自定义 ModelClient 可能对非 'text' 事件抛错，外层吞掉即可静默降级为仅正文流
+        try {
+          stream.on('thinking', (delta) => {
+            emitted = true; // 已吐思考增量同样视为「已产出」：流中途失败不再自动重试，避免重复思考片段
+            try {
+              args.onThinking?.(delta);
+            } catch {
+              /* 与 onText 同口径：回调抛错不影响 run */
+            }
+          });
+        } catch {
+          /* 自定义 client 不支持 'thinking' 事件时静默降级 */
+        }
         message = await stream.finalMessage();
         modelUsed = link.model;
         break;

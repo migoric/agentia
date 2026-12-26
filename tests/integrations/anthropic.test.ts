@@ -1071,3 +1071,125 @@ describe('防御分支：畸形分片与网络失败', () => {
     }
   });
 });
+
+describe('思考流式：on(thinking) 实时下发与回落兜底', () => {
+  it("thinking_delta 在 finalMessage 落定前实时触发 on('thinking')，且不混进 on('text')", async () => {
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const send = (e: Record<string, unknown>): void => {
+        res.write(`data: ${JSON.stringify(e)}\n\n`);
+      };
+      send({
+        type: 'message_start',
+        message: {
+          id: 'm_th',
+          type: 'message',
+          role: 'assistant',
+          model: 'm',
+          content: [],
+          stop_reason: null,
+          usage: { input_tokens: 5, output_tokens: 1 },
+        },
+      });
+      send({
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'thinking', thinking: '' },
+      });
+      send({
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'thinking_delta', thinking: '先想' },
+      });
+      setTimeout(() => {
+        send({
+          type: 'content_block_delta',
+          index: 0,
+          delta: { type: 'thinking_delta', thinking: '再想' },
+        });
+        send({ type: 'content_block_stop', index: 0 });
+        send({ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } });
+        send({
+          type: 'content_block_delta',
+          index: 1,
+          delta: { type: 'text_delta', text: '答案' },
+        });
+        send({ type: 'content_block_stop', index: 1 });
+        send({
+          type: 'message_delta',
+          delta: { stop_reason: 'end_turn' },
+          usage: { output_tokens: 6 },
+        });
+        send({ type: 'message_stop' });
+        res.end();
+      }, 40);
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const client = createAnthropicClient({
+        apiKey: 'sk-test',
+        baseURL: `http://127.0.0.1:${port}`,
+      });
+      const s = client.messages.stream(BASE_PARAMS);
+      const th: Array<{ text: string; beforeFinal: boolean }> = [];
+      const textDeltas: string[] = [];
+      let finalDone = false;
+      s.on('thinking', (d) => th.push({ text: d, beforeFinal: !finalDone }));
+      s.on('text', (d) => textDeltas.push(d));
+      const finalP = s.finalMessage().then((m) => {
+        finalDone = true;
+        return m;
+      });
+      const final = await finalP;
+      assert.deepEqual(
+        th,
+        [
+          { text: '先想', beforeFinal: true },
+          { text: '再想', beforeFinal: true },
+        ],
+        '两片 thinking_delta 都必须在 finalMessage 落定前实时回调',
+      );
+      assert.deepEqual(textDeltas, ['答案']);
+      assert.equal(final.content[0]?.type, 'thinking');
+      assert.equal(th.map((x) => x.text).join(''), '先想再想');
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+
+  it('非 SSE 回落 JSON 也按序发一次 thinking 与 text；未订阅 thinking 时不报错', async () => {
+    const body = {
+      id: 'msg_json',
+      type: 'message',
+      role: 'assistant',
+      model: 'm',
+      stop_reason: 'end_turn',
+      usage: { input_tokens: 3, output_tokens: 4 },
+      content: [
+        { type: 'thinking', thinking: '非流式思考' },
+        { type: 'text', text: '非流式正文' },
+      ],
+    };
+    const ep = await fakeEndpoint((_hits, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    });
+    try {
+      const client = createAnthropicClient({ apiKey: 'sk-test', baseURL: ep.baseURL });
+      const s1 = client.messages.stream(BASE_PARAMS);
+      const th1: string[] = [];
+      s1.on('thinking', (d) => th1.push(d));
+      const f1 = await s1.finalMessage();
+      assert.deepEqual(th1, ['非流式思考']);
+      assert.equal(f1.content.length, 2);
+
+      const s2 = client.messages.stream(BASE_PARAMS);
+      s2.on('text', () => {});
+      await s2.finalMessage(); // 不订阅 thinking 的调用方照常工作
+    } finally {
+      await ep.close();
+    }
+  });
+});

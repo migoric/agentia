@@ -134,6 +134,7 @@ export function serializeTaskRecord(rec: TaskRecord): string {
     delete rest.signal;
     delete rest.client;
     delete rest.onText;
+    delete rest.onThinking;
     delete rest.onTraceEvent;
     delete rest.tools;
     if (rest.fallbacks !== undefined) {

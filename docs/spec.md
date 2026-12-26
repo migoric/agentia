@@ -8518,6 +8518,30 @@ reporter 冲刷竞态下的输出吞行）会影响红时的可读性，不影�
 分支保护实配经 `node scripts/check-branch-protection.mjs` 对拍一致（仓内推导 6 条
 必需检查 ↔ GitHub 实配）。
 
+
+### 2026-12-26 ① ref-thinking-stream-native：**思考增量做成一等流式事件：`on('thinking')` 与 `onThinking`（原生透出 thinking_delta / reasoning_content）**
+
+**动机**：Anthropic 适配器此前只在内部累加 `thinking_delta`，流式回调只暴露 `on('text')`，
+`thinking` 块要等 `finalMessage()` 才整段可见。实测思考型模型前 7～8s 持续产出上千字思考，
+宿主在这段时间零回调可用（只能干等或自挂 fetch 旁路），「思考过程实时可见」这一最常见的
+终端 / 详情页需求被迫在外层做脆弱的流拦截。OpenAI 兼容端点的 `reasoning_content` 同样被丢弃。
+
+**形状**（纯增量、向后兼容）：
+① `ModelClient` 的流句柄 `on` 签名放宽为 `event: 'text' | 'thinking'`（TS 方法参数双变，
+旧实现 `on(event: 'text', ...)` 仍可赋值；运行时未订阅或忽略 `'thinking'` 完全合法）。
+`anthropic.ts` 在 `thinking_delta` 分支**先拼块、后同步回调** `thinkingCallbacks`，非 SSE JSON
+回落按块顺序先补发一次 `thinking` 再发全文；`openai.ts` 把 `delta.reasoning_content` 实时发给
+`thinkingCallbacks`，不混入正文也不写进 `finalMessage.content`（避免影响回传消息历史形态）。
+② 引擎 `RunPolicyInput` 新增 `onThinking?: (delta: string) => void`（与 `onText` 单源共享于
+`RunAgentOptions` / `RunInvocationOptions`）：`streamTurn` 注册 `stream.on('thinking', ...)`，
+用 `try/catch` 包住订阅动作本身以兼容对未知事件抛错的旧自定义 client；思考回调内抛错同样吞掉，
+但已下发思考增量会把 `emitted` 置 `true`（走「已吐字不重试」护栏，防重复思考片段）。
+③ 与 `onText` 同口径：**不自动透传给 @SubAgent / @Skill 子循环**（`forwardToolContext` 不带它），
+`runCapabilityLoop` 与 `runAgentScoped` 仅接受显式传入的 `onThinking`；`app.run` 与 `runAgent` 透传。
+④ 序列化与对外 SSE：`serializeTaskRecord` 落库剥离 `onThinking`（与 `onText` 同列）；HTTP `/run`
+SSE 在 `onText` 旁新增 `thinking.delta` 帧（不支持思考流的 run 零新增帧，老客户端帧序列不变）。
+`scriptedClient` 同步支持按内容块顺序回吐 `thinking` 块到 `on('thinking')`。
+
 ## 11. 开放项
 
 

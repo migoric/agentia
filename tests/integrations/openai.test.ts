@@ -612,3 +612,37 @@ describe('C：非流式空补全按上游故障处理（与流式路径同结论
     assert.equal(msg.stop_reason, 'refusal');
   });
 });
+
+describe('OpenAI 兼容端点思考流：reasoning_content → on(thinking)', () => {
+  it('流式 reasoning_content 实时回调且不污染正文 text', async () => {
+    const sseBody = [
+      'data: {"id":"c1","model":"m","choices":[{"delta":{"role":"assistant","reasoning_content":"想"}}]}',
+      'data: {"id":"c1","model":"m","choices":[{"delta":{"reasoning_content":"一下"}}]}',
+      'data: {"id":"c1","model":"m","choices":[{"delta":{"content":"答"}}]}',
+      'data: {"id":"c1","model":"m","choices":[{"finish_reason":"stop","delta":{}}]}',
+      'data: [DONE]',
+      '',
+    ].join('\n');
+    const fetchImpl = (async () =>
+      new Response(sseBody, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      })) as unknown as typeof fetch;
+    const client = createOpenAIClient({ fetchImpl, stream: true } as Parameters<
+      typeof createOpenAIClient
+    >[0]);
+    const st = client.messages.stream({
+      model: 'm',
+      max_tokens: 50,
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    const th: string[] = [];
+    const tx: string[] = [];
+    st.on('thinking', (d) => th.push(d));
+    st.on('text', (d) => tx.push(d));
+    const final = await st.finalMessage();
+    assert.equal(final.stop_reason, 'end_turn');
+    assert.deepEqual(th, ['想', '一下']);
+    assert.deepEqual(tx, ['答']);
+  });
+});

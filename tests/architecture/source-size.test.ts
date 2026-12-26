@@ -30,8 +30,8 @@ import { join, relative } from 'node:path';
  * | 文件 | 代码行 | 备注 |
  * |---|---:|---|
  * | `transport/async.ts` | **638** | 2026-11-09：跨进程流兜底提到 runner 级单例；2026-11-14：原子首提 / 恢复接线，提交协调、等待与通知抽成 submission / task-awaiter / task-observers；2026-11-22 上午：`task 不存在` 措辞收进 `task-not-found.ts`（797 → 798）。**2026-11-22 下午按知识拆两块**：任务流的读出面 → `task-stream.ts`（帧形状 / 三种语义 / 跨进程兜底），取消仲裁与取消账本 → `task-cancel.ts`（意图 / 已由 cancel 收尾 / 并发串行）；798 → 629，两个新件分别 108 / 149。2026-11-25：恢复段会话回写改调 `core/session-reply.ts`（收 `result` 而非 `finalText`），+1 import +1 行——占位字面量那份拷贝就此消失。2026-11-29：`maxQueued > 0` + 缺省 `concurrency` 的静默失效改为构造期抛错（新增校验 7 行代码，631 → 638） |
- * | `engine/turn.ts` | 608 | 2026-11-07：审批 epoch / 失败尝试 usage / 坏值防线；2026-11-13：压缩降级共用 `reportFailure` + 同回合同 tool_use_id 的审批决定不得复用；2026-11-25：换环事件名收进 `core` 词汇表（`LLM_FALLBACK_EVENT`），+1 行 import |
- * | `integrations/openai.ts` | 530 | 2026-11-07：部分 usage / Retry-After / 非 JSON 响应 |
+ * | `engine/turn.ts` | 619 | 2026-11-07：审批 epoch / 失败尝试 usage / 坏值防线；2026-11-13：压缩降级共用 `reportFailure` + 同回合同 tool_use_id 的审批决定不得复用；2026-11-25：换环事件名收进 `core` 词汇表（`LLM_FALLBACK_EVENT`），+1 行 import；2026-12-26：`streamTurn` 新增 `'thinking'` 流订阅与双层容错降级（608 → 619，见 ref-thinking-stream-native） |
+ * | `integrations/openai.ts` | 539 | 2026-11-07：部分 usage / Retry-After / 非 JSON 响应；2026-12-26：`thinkingCallbacks` 与 `reasoning_content` 实时回调分支（530 → 539，见 ref-thinking-stream-native） |
  *
  * 2026-11-07 深度评修复把 `async.ts` 从 683 推到 749（唤醒互斥 / 取消意图 / 跨进程流收口），
  * 原 750 的余量只剩 1 行 ⇒ 上限显式抬到 **800**（仍远离合法长文件那一档；余量约 6.8%）。

@@ -573,6 +573,7 @@ export class AgentApp {
         maxIterations: opts.maxIterations ?? this.base.maxIterations,
         client: opts.client,
         onText: opts.onText,
+        onThinking: opts.onThinking,
         // ⚠️ 取消传播（B1）：signal 是 RunInvocationOptions 的契约字段，必须原样进引擎。
         // 宿主全都经 app.run 传它（HTTP 客户端断开 / drain 收口 / AsyncRunner.runTimeoutMs），
         // 漏掉这一行 = 取消在 app.run 门口静默断掉：断开后 run 照跑到收尾、继续烧 token，
