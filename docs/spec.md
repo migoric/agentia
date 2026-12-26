@@ -8748,7 +8748,8 @@ SSE 在 `onText` 旁新增 `thinking.delta` 帧（不支持思考流的 run 零�
     `docs/usage-guide.md`（→ 两包 `dist/AGENTS.md` / 官网 `/llms-full.txt`）补上 0.11.0 就发了、
     却一直缺席的 `runSummary` / `struggleSignals` / `costByCapability` 三个出口的说明；
     三包同步以便 harness 0.11.3 把依赖写成 `^0.11.3`。**无破坏性变更**）；
-  `AGENTIA_VERSION = '0.11.3'`。决策均见 §10。
+  → v0.11.4（原生思考流式事件 on('thinking') / onThinking 与 SSE thinking.delta（无破坏性变更，见 §10 2026-12-26 ref-thinking-stream-native））；
+  `AGENTIA_VERSION = '0.11.4'`。决策均见 §10。
 - DI 的 property-injection 便利写法（标准装饰器下可行）待定。
 - 模型缺省 `claude-opus-5`（`AGENTIA_MODEL` env 可覆盖）；两个内置客户端（Anthropic / OpenAI 兼容）默认走流式。
 - CLI 剩余：注册表与扫描混用时的冲突提示策略（`dev` 已落地并内建 inspector 面板；`add` 已落地，见 §10 R5）。
