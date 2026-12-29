@@ -35,8 +35,15 @@ export class PersonalAgentRuntime {
   constructor(opts: PersonalAgentRuntimeOptions = {}) {
     const now = opts.now ?? Date.now;
     this.audit = new AuditLog({ now });
-    this.gateway = new ToolGateway({ audit: this.audit, now, rules: opts.toolRules });
-    this.memory = new MemorySystem({ now, sinks: opts.sinks });
+    this.gateway = new ToolGateway({
+      audit: this.audit,
+      now,
+      ...(opts.toolRules !== undefined ? { rules: opts.toolRules } : {}),
+    });
+    this.memory = new MemorySystem({
+      now,
+      ...(opts.sinks !== undefined ? { sinks: opts.sinks } : {}),
+    });
     this.trust = new TrustBoundary(this.audit);
     this.trigger = new TriggerRouter(this.audit, { now });
     this.checkpoints = new CheckpointLog(this.audit, { now });

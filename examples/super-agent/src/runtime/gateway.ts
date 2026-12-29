@@ -221,8 +221,12 @@ export class ToolGateway {
           }).level
         : classifyTool({
             name: call.capability.name,
-            risk: call.capability.metadata?.risk,
-            sideEffect: call.capability.metadata?.sideEffect,
+            ...(call.capability.metadata?.risk !== undefined
+              ? { risk: call.capability.metadata.risk }
+              : {}),
+            ...(call.capability.metadata?.sideEffect !== undefined
+              ? { sideEffect: call.capability.metadata.sideEffect }
+              : {}),
           }).level;
 
       if (level === 'L3') {
