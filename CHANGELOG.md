@@ -5,6 +5,26 @@
 （0.x 阶段：minor 可含破坏性变更，每个破坏性变更都在对应版本的「迁移」小节里写明）。
 决策的完整证据链在 `docs/spec.md` §10（带时间线的决策日志）。
 
+## [0.11.4] - 2026-12-26
+
+### 变更
+
+### 新增
+
+- **原生思考流式事件**：`ModelClient` 流句柄 `on` 支持 `'thinking'` 事件，`anthropic.ts` 把
+  `thinking_delta` 实时逐个回调（此前只在 `finalMessage()` 汇总可见，长思考阶段宿主零回调）；
+  `openai.ts` 把兼容端点的 `delta.reasoning_content` 实时发给 `'thinking'`，不混入正文。
+- **`onThinking` run 选项**（`RunPolicyInput` → `RunAgentOptions` / `RunInvocationOptions` 共享）：
+  与 `onText` 同口径只对当前主循环生效，不自动透传给子循环（`runCapabilityLoop` 可显式传入）；
+  回调抛错被吞，不支持 `'thinking'` 事件的旧自定义 `ModelClient` 静默降级为仅正文流式。
+- **HTTP SSE 新增 `thinking.delta` 帧**：`/run` 走 `text/event-stream` 时与 `text.delta` 并列下发
+  思考增量；不支持思考流的模型零新增帧，老客户端帧序列不变。`scriptedClient` 支持 `thinking` 块回放。
+
+### 迁移
+
+无破坏性变更，直接升级即可。`ModelClient.on` 类型由 `'text'` 放宽为 `'text' | 'thinking'`，
+旧实现因 TypeScript 方法参数双变继续满足接口；若自定义 client 的 `on` 对未知事件抛错，引擎已兜底吞掉。
+
 ## [0.11.3] - 2026-12-05
 
 ### 变更
@@ -5017,7 +5037,8 @@ toolkit 142 / runtime 55 / engine 403 / container 10 / store 55 —— 全绿。
 首个公开发布：`@migor/agentia` + `@migor/cli`（scope `@migor/*`），两包版本同步。
 框架本体单包；CLI 独立成包（workspaces）。
 
-[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.3...HEAD
+[Unreleased]: https://github.com/migoric/agentia/compare/v0.11.4...HEAD
+[0.11.4]: https://github.com/migoric/agentia/releases/tag/v0.11.4
 [0.11.3]: https://github.com/migoric/agentia/releases/tag/v0.11.3
 [0.11.2]: https://github.com/migoric/agentia/releases/tag/v0.11.2
 [0.11.1]: https://github.com/migoric/agentia/releases/tag/v0.11.1

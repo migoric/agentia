@@ -495,6 +495,7 @@ export async function runAgent<S extends JsonSchema = JsonSchema>(
           recorder,
           parentSpanId: rootId,
           onText: options.onText,
+          onThinking: options.onThinking,
           signal: options.signal,
           retry: options.retry,
           // 按 run 分叉策略实例：per-run 状态（滞回/计数缓存）不跨 run 泄漏
@@ -560,6 +561,7 @@ export async function runAgentScoped<S extends JsonSchema = JsonSchema>(opts: {
   recorder: RecorderBackend;
   parentSpanId: SpanId;
   onText?: ((delta: string) => void) | undefined;
+  onThinking?: ((delta: string) => void) | undefined;
   /** 中断信号（由发起它的能力从 ToolRunContext.signal 透传，取消能传播到子 agent） */
   signal?: AbortSignal | undefined;
   /** 模型请求重试策略（缺省开启） */
@@ -609,6 +611,7 @@ export async function runAgentScoped<S extends JsonSchema = JsonSchema>(opts: {
     recorder: opts.recorder,
     parentSpanId: opts.parentSpanId,
     onText: opts.onText,
+    onThinking: opts.onThinking,
     signal: opts.signal,
     retry: opts.retry,
     contextPolicy: forkPolicyPerRun(opts.contextPolicy),

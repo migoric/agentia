@@ -415,6 +415,7 @@ async function handleRun(ctx: HttpCtx): Promise<void> {
           rethrow: false,
           signal: runAc.signal,
           onText: (delta) => sse.event('text.delta', { text: delta }),
+          onThinking: (delta) => sse.event('thinking.delta', { text: delta }),
           // trace 帧是独立的暴露面：public 模式默认不下发，但应用级订阅和 sinks 不受影响。
           ...(ctx.exposeTraceEvents
             ? {

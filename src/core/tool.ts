@@ -108,7 +108,11 @@ export interface ModelClient {
        */
       signal?: AbortSignal;
     }): {
-      on(event: 'text', cb: (delta: string) => void): void;
+      /**
+       * 订阅流式增量：`'text'` 为正文分片，`'thinking'` 为模型推理增量（模型/端点不支持思考时不触发；
+       * 自定义 client 可选择只实现 `'text'`、忽略 `'thinking'`）。回调抛错不应中断流消费。
+       */
+      on(event: 'text' | 'thinking', cb: (delta: string) => void): void;
       finalMessage(): Promise<Message>;
     };
   };

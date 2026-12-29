@@ -75,6 +75,8 @@ export interface CapabilityLoopOptions<S extends JsonSchema = JsonSchema> {
   resultSchema?: S;
   /** 逐字回调（转发给子循环的 `llm.turn`，不写 trace 时也能做流式） */
   onText?: (delta: string) => void;
+  /** 思考增量回调（显式传给子循环；不继承外层主循环的 `onThinking`） */
+  onThinking?: (delta: string) => void;
 }
 
 /** 子循环的产物（只回「这次子循环发生了什么」，不夹带整棵 trace） */
@@ -147,6 +149,7 @@ export async function runCapabilityLoop<S extends JsonSchema = JsonSchema>(
         contextPolicy: opts.contextPolicy,
         resultSchema: opts.resultSchema,
         onText: opts.onText,
+        onThinking: opts.onThinking,
       }),
     );
     recorder.setAttribute(spanId, 'stop_reason', loop.stopReason);

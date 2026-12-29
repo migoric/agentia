@@ -1,4 +1,4 @@
-export const AGENTIA_VERSION = '0.11.3';
+export const AGENTIA_VERSION = '0.11.4';
 
 // core：数据模型
 export type {

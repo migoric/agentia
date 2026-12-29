@@ -135,6 +135,7 @@ export function createAnthropicClient(options: AnthropicClientOptions = {}): Mod
     messages: {
       stream(params) {
         const textCallbacks: Array<(delta: string) => void> = [];
+        const thinkingCallbacks: Array<(delta: string) => void> = [];
         // **立即发起请求**（eager，与 SDK 的 stream() 语义一致）：调用方可以先等
         // on('text') 分片、后 await finalMessage()（scripts/e2e-live.ts 步骤 ⑤
         // 就是这个形态）—— 若惰性到 finalMessage() 才发请求，那种形态永远等不到
@@ -200,6 +201,16 @@ export function createAnthropicClient(options: AnthropicClientOptions = {}): Mod
                 ? body
                 : { ...body, usage: { input_tokens: 0, output_tokens: 0, unreported: true } };
               // 分隔符 `''`：回落的原文本来就是一整段，拼回去要与流式累积的文本逐字一致
+              for (const block of message.content ?? []) {
+                if (
+                  block.type === 'thinking' &&
+                  'thinking' in block &&
+                  typeof block.thinking === 'string' &&
+                  block.thinking
+                ) {
+                  for (const cb of thinkingCallbacks) cb(block.thinking);
+                }
+              }
               const full = textOf(message, '');
               if (full) for (const cb of textCallbacks) cb(full);
               return message;
@@ -211,7 +222,12 @@ export function createAnthropicClient(options: AnthropicClientOptions = {}): Mod
                 'Anthropic 流式响应没有 body（端点声明了 event-stream 却没给流）',
               );
             }
-            return await readAnthropicStream(res.body, params.model, textCallbacks);
+            return await readAnthropicStream(
+              res.body,
+              params.model,
+              textCallbacks,
+              thinkingCallbacks,
+            );
           } finally {
             cleanup();
           }
@@ -220,8 +236,9 @@ export function createAnthropicClient(options: AnthropicClientOptions = {}): Mod
         // （finalMessage 返回的仍是原 promise，await 它的调用方照常拿到 rejection）
         work.catch(() => {});
         return {
-          on(event: 'text', cb: (delta: string) => void) {
+          on(event: 'text' | 'thinking', cb: (delta: string) => void) {
             if (event === 'text') textCallbacks.push(cb);
+            else if (event === 'thinking') thinkingCallbacks.push(cb);
           },
           finalMessage: () => work,
         };
@@ -443,7 +460,7 @@ interface BlockAcc {
  * |---|---|
  * | message_start | 拿 id / model / 初始 usage |
  * | content_block_start | 按 index 建块累积器：text / tool_use / thinking 收拼；redacted_thinking 与未知块型原样携带（透出时不丢） |
- * | content_block_delta | text_delta → 拼文本并触发 on('text')；input_json_delta → 拼 partialJson；thinking_delta → 拼 thinking；signature_delta → 累积进 thinking 块的 signature |
+ * | content_block_delta | text_delta → 拼文本并触发 on('text')；input_json_delta → 拼 partialJson；thinking_delta → 拼 thinking 并实时触发 on('thinking')；signature_delta → 累积进 thinking 块的 signature |
  * | content_block_stop | 无动作（块按 index 累积，无需收尾） |
  * | message_delta | stop_reason / stop_sequence + 累计 usage 合并（后者覆盖前者出现的字段） |
  * | message_stop / ping | 结束 / 忽略 |
@@ -459,6 +476,7 @@ async function readAnthropicStream(
   body: ReadableStream<Uint8Array>,
   fallbackModel: string,
   textCallbacks: Array<(delta: string) => void>,
+  thinkingCallbacks: Array<(delta: string) => void>,
 ): Promise<Message> {
   const blocks: BlockAcc[] = [];
   let started = false;
@@ -545,6 +563,7 @@ async function readAnthropicStream(
           b.partialJson += d.partial_json;
         } else if (d.type === 'thinking_delta' && typeof d.thinking === 'string') {
           b.thinking += d.thinking;
+          for (const cb of thinkingCallbacks) cb(d.thinking);
         } else if (d.type === 'signature_delta' && typeof d.signature === 'string') {
           b.signature += d.signature;
         }

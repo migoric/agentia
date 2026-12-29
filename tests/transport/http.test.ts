@@ -574,6 +574,32 @@ describe('createHttpHandler', () => {
     }
   });
 
+  it('SSE 同时下发 thinking.delta 帧（思考流不混进 text.delta）', async () => {
+    const app: AppCallable = {
+      name: 'thinker',
+      async run(_messages, opts) {
+        opts?.onThinking?.('推理片段');
+        opts?.onText?.('正文');
+        return { run: { runId: 'r-think', status: 'succeeded' }, result: fakeResult('正文') };
+      },
+    };
+    const { server, base } = await start(app);
+    try {
+      const res = await fetch(`${base}/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+        body: JSON.stringify({ text: 'hi' }),
+      });
+      const text = await res.text();
+      assert.equal((text.match(/event: thinking\.delta/g) ?? []).length, 1, '一帧思考增量');
+      assert.equal((text.match(/event: text\.delta/g) ?? []).length, 1, '一帧正文增量');
+      assert.ok(text.includes('推理片段'));
+      assert.ok(text.includes('event: run.end'));
+    } finally {
+      await close(server);
+    }
+  });
+
   it('不带 Accept → 仍是一元 JSON（向后兼容）', async () => {
     const { server, base } = await start(fakeApp());
     try {
